@@ -1,0 +1,121 @@
+import time
+
+import httpx
+import numpy as np
+from qdrant_client import QdrantClient, models
+
+COLLECTION = "propinqua_first"
+
+# Qdrant can search small, lossy copies of the vectors instead of the originals.
+COMPRESSIONS = {
+    "none": None,
+    "scalar": models.ScalarQuantization(
+        scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8)
+    ),
+    "binary": models.BinaryQuantization(binary=models.BinaryQuantizationConfig()),
+    "product": models.ProductQuantization(
+        product=models.ProductQuantizationConfig(compression=models.CompressionRatio.X16)
+    ),
+    "turbo": models.TurboQuantization(turbo=models.TurboQuantQuantizationConfig()),
+}
+
+
+class QdrantDB:
+    compressions = list(COMPRESSIONS)
+
+    def __init__(self):
+        # By default the client opens a new connection for every local request.
+        # A long run makes thousands, which made Docker Desktop on a Mac drop some.
+        limits = httpx.Limits(max_keepalive_connections=5, keepalive_expiry=2)
+        self.client = QdrantClient(url="http://localhost:6333", limits=limits)
+
+    def load(self, vectors, colors):
+        self._create(vectors.shape[1])
+        self._insert(vectors, colors)
+
+    def load_indexed(self, vectors, colors, compression="none"):
+        """Load the data with settings that force Qdrant to build its HNSW index."""
+        self._create(
+            vectors.shape[1],
+            # low thresholds (in kB), since small collections are normally not indexed
+            hnsw_config=models.HnswConfigDiff(m=8, ef_construct=32, full_scan_threshold=10),
+            optimizers_config=models.OptimizersConfigDiff(
+                indexing_threshold=1, default_segment_number=1
+            ),
+            quantization_config=COMPRESSIONS[compression],
+        )
+        self.client.create_payload_index(
+            COLLECTION, "color", field_schema=models.PayloadSchemaType.KEYWORD, wait=True
+        )
+        self._insert(vectors, colors)
+        self._wait_for_index(len(vectors))
+
+    def search(self, query, color, limit, exact=True, ef=None):
+        """Return (id, score) pairs, best first."""
+        query_filter = None
+        if color is not None:
+            match = models.MatchValue(value=color)
+            query_filter = models.Filter(must=[models.FieldCondition(key="color", match=match)])
+        result = self.client.query_points(
+            collection_name=COLLECTION,
+            query=query.tolist(),
+            query_filter=query_filter,
+            search_params=models.SearchParams(
+                exact=exact,
+                hnsw_ef=ef,
+                # if vectors are compressed, final scores must come from the originals
+                quantization=models.QuantizationSearchParams(rescore=True),
+            ),
+            limit=limit,
+        )
+        return [(point.id, point.score) for point in result.points]
+
+    def apply(self, change):
+        kind, point_id, color, vector = change
+        if kind == "delete":
+            self.client.delete(COLLECTION, points_selector=[point_id], wait=True)
+        elif kind == "recolor":
+            self.client.set_payload(
+                COLLECTION, payload={"color": color}, points=[point_id], wait=True
+            )
+        else:
+            point = models.PointStruct(
+                id=point_id, vector=vector.tolist(), payload={"color": color}
+            )
+            self.client.upsert(COLLECTION, points=[point], wait=True)
+
+    def read_points(self, count):
+        """Return {id: (color, vector)} for every stored id below count."""
+        points = self.client.retrieve(
+            COLLECTION, ids=list(range(count)), with_payload=True, with_vectors=True
+        )
+        return {
+            point.id: (point.payload.get("color"), np.array(point.vector, dtype=np.float32))
+            for point in points
+        }
+
+    def _create(self, dim, **options):
+        # start empty so old points can't affect the run
+        if self.client.collection_exists(COLLECTION):
+            self.client.delete_collection(COLLECTION)
+        self.client.create_collection(
+            collection_name=COLLECTION,
+            vectors_config=models.VectorParams(size=dim, distance=models.Distance.DOT),
+            **options,
+        )
+
+    def _insert(self, vectors, colors):
+        points = [
+            models.PointStruct(id=i, vector=vectors[i].tolist(), payload={"color": colors[i]})
+            for i in range(len(vectors))
+        ]
+        self.client.upsert(collection_name=COLLECTION, points=points, wait=True)
+
+    def _wait_for_index(self, count, seconds=30):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            info = self.client.get_collection(COLLECTION)
+            if info.status == "green" and info.indexed_vectors_count >= count:
+                return
+            time.sleep(0.1)
+        raise RuntimeError("Qdrant did not finish its index in time")

@@ -1,8 +1,6 @@
 import numpy as np
-from qdrant_client import models
 
 from data import COLORS
-from load import COLLECTION
 
 
 def make_changes(seed, colors, dim=16, count=20):
@@ -27,16 +25,3 @@ def apply_locally(change, vectors, colors):
     colors[point_id] = color
     if kind == "replace":
         vectors[point_id] = vector
-
-
-def apply_to_qdrant(client, change):
-    kind, point_id, color, vector = change
-    if kind == "delete":
-        client.delete(COLLECTION, points_selector=[point_id], wait=True)
-    elif kind == "recolor":
-        client.set_payload(COLLECTION, payload={"color": color}, points=[point_id], wait=True)
-    else:
-        point = models.PointStruct(
-            id=point_id, vector=vector.tolist(), payload={"color": color}
-        )
-        client.upsert(COLLECTION, points=[point], wait=True)
