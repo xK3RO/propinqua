@@ -9,10 +9,11 @@ difference. The same seed always makes the same search.
 
 ## What works today
 
-This is an early version. It tests one database, Qdrant, with one kind of
-search: exact search with a filter on one field.
+This is an early version. It tests one database, Qdrant, with a filter on one
+field. It covers exact search and approximate (HNSW) search.
 
-For each seed it stores 1,000 vectors, runs one search, and checks that:
+For each seed, the exact search check stores 1,000 vectors, runs one search, and
+checks that:
 
 - the number of results is right
 - no result appears twice
@@ -24,8 +25,15 @@ It also deletes, replaces and recolors random points, then searches again. After
 each batch of changes it reads every point back, so a deleted point that is
 still there, or an update that got lost, is reported.
 
-It has not found a Qdrant bug so far. It does not test approximate (HNSW)
-search or other databases yet.
+Approximate search is allowed to miss some of the best results, so a miss is not
+reported as a bug. These rules still have to hold, before and after a batch of
+deletes and updates: no duplicates, no more results than asked for, every result
+matches the filter, scores are correct, and results are in order. The share of
+best results it found (recall) is printed for information. Qdrant can build its
+index a little differently each time, so recall can change between runs.
+
+It has not found a Qdrant bug so far. It does not test other databases,
+quantization or unfiltered search yet.
 
 ## Run it
 
@@ -41,6 +49,9 @@ It ends with a line like `100 of 100 seeds matched`.
 
 `churn.py` checks 20 seeds with deletes and updates mixed in, five batches of 20
 changes each.
+
+`approx.py` checks 20 seeds with approximate search. It uses low index thresholds
+so that Qdrant builds its HNSW index for only 1,000 points.
 
 `compare.py 0` shows one red, top 10 search next to the brute-force answer.
 
@@ -58,6 +69,7 @@ To stop Qdrant and delete the test data:
 - `sweep.py` runs many seeds
 - `changes.py` plans deletes and updates from a seed and applies them
 - `churn.py` searches after each batch of changes
+- `approx.py` checks approximate search against the rules that must always hold
 
 ## Earlier work
 
