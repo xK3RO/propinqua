@@ -18,7 +18,12 @@ def search_qdrant(client, query, color, limit, exact=True, hnsw_ef=None):
         collection_name=COLLECTION,
         query=query.tolist(),
         query_filter=query_filter,
-        search_params=models.SearchParams(exact=exact, hnsw_ef=hnsw_ef),
+        search_params=models.SearchParams(
+            exact=exact,
+            hnsw_ef=hnsw_ef,
+            # if vectors are compressed, final scores must come from the originals
+            quantization=models.QuantizationSearchParams(rescore=True),
+        ),
         limit=limit,
     )
     return [(point.id, point.score) for point in result.points]
