@@ -2,10 +2,12 @@ import numpy as np
 
 
 def brute_force(vectors, colors, query, color, limit):
-    """Score every row of one color and return the best (id, score) pairs."""
+    """Return the best (id, score) pairs. A color of None searches every color."""
     results = []
     for i in range(len(vectors)):
-        if colors[i] != color:
+        if colors[i] is None:  # deleted
+            continue
+        if color is not None and colors[i] != color:
             continue
         score = float(np.dot(vectors[i], query))
         results.append((i, score))

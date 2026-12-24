@@ -58,3 +58,12 @@ def test_ties_may_swap():
     tied = brute_force(vectors, COLORS, QUERY, "red", 10)
     swapped = [tied[1], tied[0]] + tied[2:]
     assert find_problems(swapped, vectors, COLORS, QUERY, "red", 10) == []
+
+
+def test_no_filter_searches_every_color_but_not_deleted_points():
+    best = brute_force(VECTORS, COLORS, QUERY, None, 1)[0][0]
+    colors = list(COLORS)
+    colors[best] = None
+    ids = [i for i, _ in brute_force(VECTORS, colors, QUERY, None, len(VECTORS))]
+    assert len(ids) == len(VECTORS) - 1
+    assert best not in ids

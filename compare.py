@@ -9,12 +9,14 @@ from load import COLLECTION, load
 
 
 def search_qdrant(client, query, color, limit, exact=True, hnsw_ef=None):
+    query_filter = None
+    if color is not None:
+        match = models.MatchValue(value=color)
+        query_filter = models.Filter(must=[models.FieldCondition(key="color", match=match)])
     result = client.query_points(
         collection_name=COLLECTION,
         query=query.tolist(),
-        query_filter=models.Filter(
-            must=[models.FieldCondition(key="color", match=models.MatchValue(value=color))]
-        ),
+        query_filter=query_filter,
         search_params=models.SearchParams(exact=exact, hnsw_ef=hnsw_ef),
         limit=limit,
     )
