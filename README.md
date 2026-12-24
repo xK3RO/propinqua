@@ -20,8 +20,12 @@ For each seed it stores 1,000 vectors, runs one search, and checks that:
 - every score matches the real dot product, within rounding error
 - the results are in the right order
 
+It also deletes, replaces and recolors random points, then searches again. After
+each batch of changes it reads every point back, so a deleted point that is
+still there, or an update that got lost, is reported.
+
 It has not found a Qdrant bug so far. It does not test approximate (HNSW)
-search, updates, deletes or other databases yet.
+search or other databases yet.
 
 ## Run it
 
@@ -34,6 +38,9 @@ You need Docker and Python 3.12 or newer. On Mac or Linux:
 
 `sweep.py` checks seeds 0 to 99. Use `sweep.py 10` for only the first 10.
 It ends with a line like `100 of 100 seeds matched`.
+
+`churn.py` checks 20 seeds with deletes and updates mixed in, five batches of 20
+changes each.
 
 `compare.py 0` shows one red, top 10 search next to the brute-force answer.
 
@@ -49,6 +56,8 @@ To stop Qdrant and delete the test data:
 - `brute_force.py` works out the right answer without Qdrant
 - `compare.py` lists every difference between the two answers
 - `sweep.py` runs many seeds
+- `changes.py` plans deletes and updates from a seed and applies them
+- `churn.py` searches after each batch of changes
 
 ## Earlier work
 
