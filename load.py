@@ -8,21 +8,28 @@ from data import make_data
 COLLECTION = "propinqua_first"
 
 
-def load(client, vectors, colors):
+def create(client, dim, **options):
     # start empty so old points can't affect the run
     if client.collection_exists(COLLECTION):
         client.delete_collection(COLLECTION)
     client.create_collection(
         collection_name=COLLECTION,
-        vectors_config=models.VectorParams(
-            size=vectors.shape[1], distance=models.Distance.DOT
-        ),
+        vectors_config=models.VectorParams(size=dim, distance=models.Distance.DOT),
+        **options,
     )
+
+
+def insert(client, vectors, colors):
     points = [
         models.PointStruct(id=i, vector=vectors[i].tolist(), payload={"color": colors[i]})
         for i in range(len(vectors))
     ]
     client.upsert(collection_name=COLLECTION, points=points, wait=True)
+
+
+def load(client, vectors, colors):
+    create(client, vectors.shape[1])
+    insert(client, vectors, colors)
 
 
 def check_stored(client, vectors, colors):
