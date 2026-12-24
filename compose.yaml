@@ -1,0 +1,16 @@
+# Throwaway databases: nothing is saved after "docker compose down".
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    ports:
+      - "127.0.0.1:6333:6333"
+  pgvector:
+    image: pgvector/pgvector:1.0.0-pg18
+    environment:
+      POSTGRES_PASSWORD: propinqua
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: pg_isready -U postgres -h 127.0.0.1
+      interval: 2s
+      retries: 15

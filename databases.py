@@ -1,8 +1,9 @@
 import sys
 
+from pgvector_db import PgvectorDB
 from qdrant_db import QdrantDB
 
-DATABASES = {"qdrant": QdrantDB}
+DATABASES = {"qdrant": QdrantDB, "pgvector": PgvectorDB}
 
 
 def read_command(default_number):
