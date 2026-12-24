@@ -1,8 +1,9 @@
 import sys
 
 import numpy as np
-from qdrant_client import QdrantClient, models
+from qdrant_client import models
 
+from connect import connect
 from data import make_data
 
 COLLECTION = "propinqua_first"
@@ -50,7 +51,7 @@ def check_stored(client, vectors, colors):
 if __name__ == "__main__":
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     vectors, colors, query = make_data(seed)
-    client = QdrantClient(url="http://localhost:6333")
+    client = connect()
     load(client, vectors, colors)
     check_stored(client, vectors, colors)
     print(f"seed {seed}: stored and read back {len(vectors)} points")

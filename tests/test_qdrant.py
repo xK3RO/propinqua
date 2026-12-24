@@ -1,16 +1,16 @@
 """Lose real changes on their way to Qdrant and make sure the checks notice."""
 
 import pytest
-from qdrant_client import QdrantClient
 
 import approx
 import churn
 from changes import apply_to_qdrant
+from connect import connect
 
 
 @pytest.fixture(scope="module")
 def client():
-    return QdrantClient(url="http://localhost:6333")
+    return connect()
 
 
 def lose(kind):

@@ -2,11 +2,12 @@ import sys
 import time
 
 import numpy as np
-from qdrant_client import QdrantClient, models
+from qdrant_client import models
 
 from brute_force import brute_force
 from changes import apply_locally, apply_to_qdrant, make_changes
 from compare import broken_rules, search_qdrant
+from connect import connect
 from data import COLORS, make_data
 from load import COLLECTION, create, insert
 
@@ -74,7 +75,7 @@ def check_seed(client, seed):
 
 if __name__ == "__main__":
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    client = QdrantClient(url="http://localhost:6333")
+    client = connect()
     failed = total_hits = total_possible = 0
     for seed in range(count):
         problems, hits, possible = check_seed(client, seed)

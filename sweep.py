@@ -1,9 +1,8 @@
 import sys
 
-from qdrant_client import QdrantClient
-
 from cases import make_case
 from compare import find_problems, search_qdrant
+from connect import connect
 from data import make_data
 from load import load
 
@@ -19,7 +18,7 @@ def check_seed(client, seed):
 
 if __name__ == "__main__":
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 100
-    client = QdrantClient(url="http://localhost:6333")
+    client = connect()
     failed = []
     for seed in range(count):
         problems = check_seed(client, seed)

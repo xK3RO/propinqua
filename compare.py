@@ -1,9 +1,10 @@
 import math
 import sys
 
-from qdrant_client import QdrantClient, models
+from qdrant_client import models
 
 from brute_force import brute_force
+from connect import connect
 from data import make_data
 from load import COLLECTION, load
 
@@ -65,7 +66,7 @@ if __name__ == "__main__":
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     color, limit = "red", 10
     vectors, colors, query = make_data(seed)
-    client = QdrantClient(url="http://localhost:6333")
+    client = connect()
     load(client, vectors, colors)
 
     actual = search_qdrant(client, query, color, limit)
