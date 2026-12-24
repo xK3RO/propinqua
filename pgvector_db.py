@@ -5,6 +5,19 @@ import psycopg
 
 ADDRESS = "postgresql://postgres:propinqua@localhost:5433/postgres"
 
+# distance: (operator, index type, how to turn it into a score where higher is better)
+DISTANCES = {
+    "dot": ("<#>", "vector_ip_ops", lambda d: -d),  # <#> is the negative dot product
+    "cosine": ("<=>", "vector_cosine_ops", lambda d: 1 - d),
+    "euclid": ("<->", "vector_l2_ops", lambda d: -d),
+    "manhattan": ("<+>", "vector_l1_ops", lambda d: -d),
+}
+FILTERS = {
+    "is": "WHERE color = (%(colors)s::text[])[1]",
+    "any": "WHERE color = ANY(%(colors)s)",
+    "not": "WHERE color <> ALL(%(colors)s)",
+}
+
 
 def as_text(vector):
     return json.dumps(vector.tolist())
@@ -12,6 +25,7 @@ def as_text(vector):
 
 class PgvectorDB:
     compressions = ["none"]
+    known_bugs = {}
 
     def __init__(self):
         # Prepared statements keep an old plan, so exact search would go on using the
@@ -19,7 +33,8 @@ class PgvectorDB:
         self.connection = psycopg.connect(ADDRESS, autocommit=True, prepare_threshold=None)
         self.connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
-    def load(self, vectors, colors):
+    def load(self, vectors, colors, distance):
+        self.operator, self.index_type, self.to_score = DISTANCES[distance]
         run = self.connection.execute
         run("DROP TABLE IF EXISTS items")
         run(
@@ -30,20 +45,19 @@ class PgvectorDB:
         with self.connection.cursor() as cursor:
             cursor.executemany("INSERT INTO items VALUES (%s, %s, %s)", rows)
 
-    def load_indexed(self, vectors, colors, compression="none"):
-        self.load(vectors, colors)
+    def load_indexed(self, vectors, colors, distance, compression="none"):
+        self.load(vectors, colors, distance)
         self.connection.execute(
-            "CREATE INDEX items_hnsw ON items USING hnsw (embedding vector_ip_ops) "
+            f"CREATE INDEX items_hnsw ON items USING hnsw (embedding {self.index_type}) "
             "WITH (m = 8, ef_construction = 32)"
         )
         self._check_plans(vectors[0])
 
-    def search(self, query, color, limit, exact=True, ef=None):
-        """Return (id, score) pairs, best first."""
+    def search(self, query, where, limit, exact=True, ef=None):
+        """Return (id, score) pairs, best first. A higher score is always better."""
         self._choose_plan(exact, ef)
-        rows = self.connection.execute(*self._search_sql(query, color, limit)).fetchall()
-        # <#> is the negative dot product, so that smaller means closer
-        return [(row[0], -row[1]) for row in rows]
+        rows = self.connection.execute(*self._search_sql(query, where, limit)).fetchall()
+        return [(row[0], self.to_score(row[1])) for row in rows]
 
     def apply(self, change):
         kind, point_id, color, vector = change
@@ -66,13 +80,13 @@ class PgvectorDB:
         )
         return {i: (color, np.array(json.loads(v), dtype=np.float32)) for i, color, v in rows}
 
-    def _search_sql(self, query, color, limit):
-        where = "" if color is None else "WHERE color = %(color)s"
+    def _search_sql(self, query, where, limit):
+        kind, colors = where or (None, None)
         sql = (
-            f"SELECT id, embedding <#> %(query)s::vector AS distance FROM items {where} "
-            "ORDER BY distance LIMIT %(limit)s"
+            f"SELECT id, embedding {self.operator} %(query)s::vector AS distance FROM items "
+            f"{FILTERS.get(kind, '')} ORDER BY distance LIMIT %(limit)s"
         )
-        return sql, {"query": as_text(query), "color": color, "limit": limit}
+        return sql, {"query": as_text(query), "colors": colors, "limit": limit}
 
     def _choose_plan(self, exact, ef):
         """Exact search must not use the index, and approximate search must."""

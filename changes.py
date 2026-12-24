@@ -3,7 +3,7 @@ import numpy as np
 from data import COLORS
 
 
-def make_changes(seed, colors, dim=16, count=20):
+def make_changes(seed, vectors, colors, count=20):
     """Plan random changes. A color of None means the point is deleted."""
     rng = np.random.default_rng([seed, 2])
     colors = list(colors)
@@ -14,7 +14,10 @@ def make_changes(seed, colors, dim=16, count=20):
         if colors[point_id] is None:
             kind = "replace"  # the only way to bring a deleted point back
         color = None if kind == "delete" else str(rng.choice(COLORS))
-        vector = rng.normal(size=dim).astype(np.float32) if kind == "replace" else None
+        vector = None
+        if kind == "replace":
+            # shuffle another point's numbers, so the new vector is just as hard to search
+            vector = rng.permutation(vectors[rng.integers(len(vectors))])
         colors[point_id] = color
         changes.append((kind, point_id, color, vector))
     return changes

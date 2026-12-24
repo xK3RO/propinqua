@@ -19,9 +19,29 @@ COMPRESSIONS = {
     "turbo": models.TurboQuantization(turbo=models.TurboQuantQuantizationConfig()),
 }
 
+DISTANCES = {
+    "dot": models.Distance.DOT,
+    "cosine": models.Distance.COSINE,
+    "euclid": models.Distance.EUCLID,
+    "manhattan": models.Distance.MANHATTAN,
+}
+
+
+def make_filter(where):
+    if where is None:
+        return None
+    kind, colors = where
+    if kind == "is":
+        rule = models.FieldCondition(key="color", match=models.MatchValue(value=colors[0]))
+        return models.Filter(must=[rule])
+    rule = models.FieldCondition(key="color", match=models.MatchAny(any=colors))
+    return models.Filter(must_not=[rule]) if kind == "not" else models.Filter(must=[rule])
+
 
 class QdrantDB:
     compressions = list(COMPRESSIONS)
+    # (shape, distance): report. See findings/ for details.
+    known_bugs = {("tiny", "cosine"): "https://github.com/qdrant/qdrant/issues/10465"}
 
     def __init__(self):
         # By default the client opens a new connection for every local request.
@@ -29,14 +49,15 @@ class QdrantDB:
         limits = httpx.Limits(max_keepalive_connections=5, keepalive_expiry=2)
         self.client = QdrantClient(url="http://localhost:6333", limits=limits)
 
-    def load(self, vectors, colors):
-        self._create(vectors.shape[1])
+    def load(self, vectors, colors, distance):
+        self._create(vectors.shape[1], distance)
         self._insert(vectors, colors)
 
-    def load_indexed(self, vectors, colors, compression="none"):
+    def load_indexed(self, vectors, colors, distance, compression="none"):
         """Load the data with settings that force Qdrant to build its HNSW index."""
         self._create(
             vectors.shape[1],
+            distance,
             # low thresholds (in kB), since small collections are normally not indexed
             hnsw_config=models.HnswConfigDiff(m=8, ef_construct=32, full_scan_threshold=10),
             optimizers_config=models.OptimizersConfigDiff(
@@ -50,16 +71,12 @@ class QdrantDB:
         self._insert(vectors, colors)
         self._wait_for_index(len(vectors))
 
-    def search(self, query, color, limit, exact=True, ef=None):
-        """Return (id, score) pairs, best first."""
-        query_filter = None
-        if color is not None:
-            match = models.MatchValue(value=color)
-            query_filter = models.Filter(must=[models.FieldCondition(key="color", match=match)])
+    def search(self, query, where, limit, exact=True, ef=None):
+        """Return (id, score) pairs, best first. A higher score is always better."""
         result = self.client.query_points(
             collection_name=COLLECTION,
             query=query.tolist(),
-            query_filter=query_filter,
+            query_filter=make_filter(where),
             search_params=models.SearchParams(
                 exact=exact,
                 hnsw_ef=ef,
@@ -68,7 +85,8 @@ class QdrantDB:
             ),
             limit=limit,
         )
-        return [(point.id, point.score) for point in result.points]
+        sign = -1 if self.distance in ("euclid", "manhattan") else 1
+        return [(point.id, sign * point.score) for point in result.points]
 
     def apply(self, change):
         kind, point_id, color, vector = change
@@ -94,13 +112,14 @@ class QdrantDB:
             for point in points
         }
 
-    def _create(self, dim, **options):
+    def _create(self, dim, distance, **options):
+        self.distance = distance
         # start empty so old points can't affect the run
         if self.client.collection_exists(COLLECTION):
             self.client.delete_collection(COLLECTION)
         self.client.create_collection(
             collection_name=COLLECTION,
-            vectors_config=models.VectorParams(size=dim, distance=models.Distance.DOT),
+            vectors_config=models.VectorParams(size=dim, distance=DISTANCES[distance]),
             **options,
         )
 

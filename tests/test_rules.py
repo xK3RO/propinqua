@@ -1,13 +1,18 @@
 """Plant wrong answers and make sure the rules notice. No database needed."""
 
+import math
+
+import numpy as np
 import pytest
 
-from brute_force import brute_force
+from brute_force import DISTANCES, brute_force
+from cases import FILTERS, make_case
 from compare import broken_rules, find_problems
-from data import make_data
+from data import SHAPES, make_data
 
 VECTORS, COLORS, QUERY = make_data(0)
-EVERYTHING = brute_force(VECTORS, COLORS, QUERY, "red", len(VECTORS))
+TRUTH = brute_force(VECTORS, COLORS, QUERY, ("is", ["red"]), "dot")
+EVERYTHING = [(answer.id, answer.score) for answer in TRUTH]
 GOOD = EVERYTHING[:10]
 BLUE = COLORS.index("blue")
 
@@ -16,16 +21,17 @@ ALWAYS_WRONG = {
     "limit was": EVERYTHING[:11],
     "does not match the filter": GOOD[:9] + [(BLUE, GOOD[9][1])],
     "real score": [(GOOD[0][0], GOOD[0][1] + 0.01)] + GOOD[1:],
+    "score nan": [(GOOD[0][0], math.nan)] + GOOD[1:],
     "scores higher than": GOOD[::-1],
 }
 
 
 def exact(answer):
-    return find_problems(answer, VECTORS, COLORS, QUERY, "red", 10)
+    return find_problems(answer, TRUTH, 10)
 
 
 def approximate(answer):
-    return broken_rules(answer, dict(EVERYTHING), 10)
+    return broken_rules(answer, TRUTH, 10)
 
 
 @pytest.mark.parametrize("check", [exact, approximate])
@@ -55,15 +61,44 @@ def test_ties_may_swap():
     vectors = VECTORS.copy()
     first, second = GOOD[0][0], GOOD[1][0]
     vectors[second] = vectors[first]
-    tied = brute_force(vectors, COLORS, QUERY, "red", 10)
+    truth = brute_force(vectors, COLORS, QUERY, ("is", ["red"]), "dot")
+    tied = [(answer.id, answer.score) for answer in truth[:10]]
     swapped = [tied[1], tied[0]] + tied[2:]
-    assert find_problems(swapped, vectors, COLORS, QUERY, "red", 10) == []
+    assert find_problems(swapped, truth, 10) == []
 
 
-def test_no_filter_searches_every_color_but_not_deleted_points():
-    best = brute_force(VECTORS, COLORS, QUERY, None, 1)[0][0]
-    colors = list(COLORS)
-    colors[best] = None
-    ids = [i for i, _ in brute_force(VECTORS, colors, QUERY, None, len(VECTORS))]
-    assert len(ids) == len(VECTORS) - 1
-    assert best not in ids
+def test_filters_and_deleted_points():
+    colors = ["red", "green", "blue", None]
+    vectors = np.eye(4, dtype=np.float32)
+    wanted = {
+        None: {0, 1, 2},
+        ("is", "red"): {0},
+        ("any", "red", "blue"): {0, 2},
+        ("not", "red"): {1, 2},
+        ("not", "red", "blue"): {1},
+    }
+    for where, ids in wanted.items():
+        where = where and (where[0], list(where[1:]))
+        assert where in FILTERS
+        assert {a.id for a in brute_force(vectors, colors, vectors[0], where, "dot")} == ids
+
+
+def test_distances_by_hand():
+    vectors = np.array([[3, 4]], dtype=np.float32)
+    query = np.array([0, 4], dtype=np.float32)
+    scores = {name: brute_force(vectors, ["red"], query, None, name)[0].score for name in DISTANCES}
+    assert scores == {"dot": 16, "cosine": 0.8, "euclid": -3, "manhattan": -3}
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_data_is_repeatable_and_usable(shape):
+    vectors, _, query = make_data(5, shape)
+    assert np.array_equal(vectors, make_data(5, shape)[0])
+    assert np.isfinite(vectors).all()
+    assert vectors.any(axis=1).all() and query.any()
+
+
+def test_cases_cover_everything():
+    cases = [make_case(seed) for seed in range(100)]
+    assert {case.shape for case in cases} == set(SHAPES)
+    assert {case.distance for case in cases} == set(DISTANCES)

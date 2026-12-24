@@ -1,22 +1,58 @@
+from typing import NamedTuple
+
 import numpy as np
 
-
-def brute_force(vectors, colors, query, color, limit):
-    """Return the best (id, score) pairs. A color of None searches every color."""
-    results = []
-    for i in range(len(vectors)):
-        if colors[i] is None:  # deleted
-            continue
-        if color is not None and colors[i] != color:
-            continue
-        score = float(np.dot(vectors[i], query))
-        results.append((i, score))
-    results.sort(key=lambda pair: pair[1], reverse=True)
-    return results[:limit]
+# Databases work in 32-bit floats, so their scores can be off by about this much.
+ROUNDING = 1e-5
 
 
-if __name__ == "__main__":
-    vectors = np.array([[1, 0], [0, 1], [2, 2], [5, 5]], dtype=np.float32)
-    colors = ["red", "red", "red", "blue"]
-    query = np.array([1, 2], dtype=np.float32)
-    print(brute_force(vectors, colors, query, "red", 2))
+class Answer(NamedTuple):
+    id: int
+    score: float
+    slack: float  # how far off a correct 32-bit score can be
+
+
+def dot(vectors, query):
+    products = vectors * query
+    return products.sum(axis=1), np.abs(products).sum(axis=1) * ROUNDING
+
+
+def cosine(vectors, query):
+    lengths = np.linalg.norm(vectors, axis=1) * np.linalg.norm(query)
+    return (vectors * query).sum(axis=1) / lengths, np.full(len(vectors), ROUNDING)
+
+
+def euclid(vectors, query):
+    distances = np.linalg.norm(vectors - query, axis=1)
+    return -distances, distances * ROUNDING
+
+
+def manhattan(vectors, query):
+    distances = np.abs(vectors - query).sum(axis=1)
+    return -distances, distances * ROUNDING
+
+
+# Each returns (scores, slacks). A higher score is always better, so distances are negative.
+DISTANCES = {"dot": dot, "cosine": cosine, "euclid": euclid, "manhattan": manhattan}
+
+
+def matches(color, where):
+    """Decide if a point passes the filter. A color of None means it was deleted."""
+    if color is None:
+        return False
+    if where is None:
+        return True
+    kind, wanted = where
+    return color not in wanted if kind == "not" else color in wanted
+
+
+def brute_force(vectors, colors, query, where, distance):
+    """Return every matching point as an Answer, best first."""
+    # 64-bit floats, so this side is more accurate than the database
+    scores, slacks = DISTANCES[distance](vectors.astype(float), query.astype(float))
+    answers = [
+        Answer(i, float(scores[i]), float(slacks[i]))
+        for i in range(len(vectors))
+        if matches(colors[i], where)
+    ]
+    return sorted(answers, key=lambda answer: -answer.score)
