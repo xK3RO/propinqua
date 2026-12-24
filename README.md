@@ -9,7 +9,8 @@ difference. The same seed always makes the same search.
 
 ## What works today
 
-This is an early version. It has not found a database bug so far.
+This is an early version. So far it has found one real bug, in Qdrant, which other
+people had already reported. See [findings](findings/0001-short-cosine.md).
 
 | | Qdrant 1.21.0 | pgvector 1.0.0 |
 |---|---|---|
@@ -18,15 +19,20 @@ This is an early version. It has not found a database bug so far.
 | Deletes and updates | yes | yes |
 | Compressed vectors | scalar, binary, product, turbo | not yet |
 
-Searches run with or without a filter on one field, over 1,000 vectors, and are
-scored by dot product.
+Each seed picks a mix of:
+
+- **data:** 1,000 vectors that are plain random numbers, copies of each other,
+  full of ties, mostly zeros, very different in length, huge or tiny
+- **distance:** dot product, cosine, Euclidean or Manhattan
+- **filter:** none, one value, any of several values, or not certain values
+- **limit:** from 1 to all 1,000
 
 **Exact search** has to match the brute-force answer:
 
 - the number of results is right
 - no result appears twice
 - every result matches the filter
-- every score matches the real dot product, within rounding error
+- every score matches the real one, within rounding error
 - the results are in the right order
 
 **Approximate search** is allowed to miss some of the best results, so a miss is
@@ -38,7 +44,7 @@ build its index a little differently each time.
 **Deletes and updates** are mixed in with searches. Every point is read back too,
 so a deleted point that is still there, or an update that got lost, is reported.
 
-Not tested yet: other distances, other kinds of filter, and the estimated scores
+Not tested yet: filters on numbers or on several fields, and the estimated scores
 Qdrant gives when it searches compressed vectors without rescoring.
 
 ## Run it
@@ -50,7 +56,8 @@ You need Docker and Python 3.12 or newer. On Mac or Linux:
     .venv/bin/python -m pip install -r requirements.txt
     .venv/bin/python sweep.py
 
-It should end with a line like `100 of 100 seeds matched`.
+It should end with `0 new mismatches`. Seeds that hit a bug already listed in
+`findings/` are shown, but not counted as new.
 
 Every script takes a number and a database, such as `sweep.py 10 pgvector`. The
 database is `qdrant` if you leave it out.
@@ -60,7 +67,8 @@ database is `qdrant` if you leave it out.
 | `compare.py` | shows one search next to the brute-force answer | seed, 0 by default |
 | `sweep.py` | exact search | how many seeds, 100 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
-| `approx.py` | approximate search, for each kind of compression | how many seeds, 5 by default |
+| `approx.py` | approximate search, for each kind of compression | how many seeds, 10 by default |
+| `shrink.py` | cuts a mismatch from `sweep.py` down to its smallest form | seed |
 
 Run one script at a time for each database, because they share one table.
 
@@ -73,7 +81,8 @@ To stop the databases and delete the test data:
     .venv/bin/python -m pytest
 
 The tests plant wrong answers and lose deletes and updates on purpose, then make
-sure the checks notice. They need both databases running. GitHub runs them on
+sure the checks notice. They also shrink a planted bug. They need both databases
+running. GitHub runs them on
 every push.
 
 ## How it fits together
@@ -82,9 +91,11 @@ every push.
 - `cases.py` picks the filter and limit from a seed
 - `changes.py` plans deletes and updates from a seed
 - `brute_force.py` works out the right answer without a database
+- `shrink.py` keeps trying simpler versions of a search that still go wrong
 - `compare.py` holds the rules that decide if an answer is wrong
 - `qdrant_db.py` and `pgvector_db.py` are the only files that talk to a database
 - `databases.py` lists them
+- `findings/` has one page for each bug found
 
 To add a database, write a class with the same methods as `PgvectorDB` and add it
 to `databases.py`.
