@@ -9,12 +9,19 @@ difference. The same seed always makes the same search.
 
 ## What works today
 
-This is an early version. It tests one database, Qdrant, with or without a
-filter on one field. It covers exact search, approximate (HNSW) search, and
-compressed vectors (scalar, binary, product and turbo quantization).
+This is an early version. It has not found a database bug so far.
 
-For each seed, the exact search check stores 1,000 vectors, runs one search, and
-checks that:
+| | Qdrant 1.21.0 | pgvector 1.0.0 |
+|---|---|---|
+| Exact search | yes | yes |
+| Approximate (HNSW) search | yes | yes |
+| Deletes and updates | yes | yes |
+| Compressed vectors | scalar, binary, product, turbo | not yet |
+
+Searches run with or without a filter on one field, over 1,000 vectors, and are
+scored by dot product.
+
+**Exact search** has to match the brute-force answer:
 
 - the number of results is right
 - no result appears twice
@@ -22,67 +29,65 @@ checks that:
 - every score matches the real dot product, within rounding error
 - the results are in the right order
 
-It also deletes, replaces and recolors random points, then searches again. After
-each batch of changes it reads every point back, so a deleted point that is
-still there, or an update that got lost, is reported.
+**Approximate search** is allowed to miss some of the best results, so a miss is
+not reported as a bug. Everything else on that list still has to hold, and there
+can't be more results than asked for. The share of best results it found (recall)
+is printed for information. It can change between runs, because a database can
+build its index a little differently each time.
 
-Approximate search is allowed to miss some of the best results, so a miss is not
-reported as a bug. These rules still have to hold, before and after a batch of
-deletes and updates: no duplicates, no more results than asked for, every result
-matches the filter, scores are correct, and results are in order. The share of
-best results it found (recall) is printed for information. Qdrant can build its
-index a little differently each time, so recall can change between runs.
+**Deletes and updates** are mixed in with searches. Every point is read back too,
+so a deleted point that is still there, or an update that got lost, is reported.
 
-It has not found a Qdrant bug so far. It does not test other databases
-yet, or the estimated scores Qdrant gives when it searches compressed vectors
-without rescoring.
+Not tested yet: other distances, other kinds of filter, and the estimated scores
+Qdrant gives when it searches compressed vectors without rescoring.
 
 ## Run it
 
 You need Docker and Python 3.12 or newer. On Mac or Linux:
 
-    docker run -d --rm --name propinqua-qdrant -p 127.0.0.1:6333:6333 qdrant/qdrant:v1.21.0
+    docker compose up -d --wait
     python3 -m venv .venv
     .venv/bin/python -m pip install -r requirements.txt
     .venv/bin/python sweep.py
 
-`sweep.py` checks seeds 0 to 99. Use `sweep.py 10` for only the first 10.
-It ends with a line like `100 of 100 seeds matched`.
+It should end with a line like `100 of 100 seeds matched`.
 
-`churn.py` checks 20 seeds with deletes and updates mixed in, five batches of 20
-changes each.
+Every script takes a number and a database, such as `sweep.py 10 pgvector`. The
+database is `qdrant` if you leave it out.
 
-`approx.py` checks approximate search, with 5 seeds for each kind of compression
-and 5 without. Recall is often low with compression, which is expected. It uses
-low index thresholds so that Qdrant builds its HNSW index for only 1,000 points.
+| Script | What it does | Number |
+|---|---|---|
+| `compare.py` | shows one search next to the brute-force answer | seed, 0 by default |
+| `sweep.py` | exact search | how many seeds, 100 by default |
+| `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
+| `approx.py` | approximate search, for each kind of compression | how many seeds, 5 by default |
 
-`compare.py 0` shows one red, top 10 search next to the brute-force answer.
+Run one script at a time for each database, because they share one table.
 
-To stop Qdrant and delete the test data:
+To stop the databases and delete the test data:
 
-    docker stop propinqua-qdrant
+    docker compose down
 
 ## Tests
 
     .venv/bin/python -m pytest
 
 The tests plant wrong answers and lose deletes and updates on purpose, then make
-sure the checks notice. They need Qdrant running. GitHub runs them on every push.
+sure the checks notice. They need both databases running. GitHub runs them on
+every push.
 
-## Files
+## How it fits together
 
 - `data.py` makes the vectors, colors and query from a seed
 - `cases.py` picks the filter and limit from a seed
-- `connect.py` opens the connection to Qdrant
-- `load.py` puts the data into Qdrant
-- `brute_force.py` works out the right answer without Qdrant
-- `compare.py` lists every difference between the two answers
-- `sweep.py` runs many seeds
-- `tests/` makes sure the checks catch planted mistakes
-- `changes.py` plans deletes and updates from a seed and applies them
-- `churn.py` searches after each batch of changes
-- `compress.py` lists the kinds of compression to test
-- `approx.py` checks approximate search against the rules that must always hold
+- `changes.py` plans deletes and updates from a seed
+- `brute_force.py` works out the right answer without a database
+- `compare.py` holds the rules that decide if an answer is wrong
+- `qdrant_db.py` and `pgvector_db.py` are the only files that talk to a database
+- `databases.py` lists them
+
+To add a database, write a class with the same methods as `PgvectorDB` and add it
+to `databases.py`.
 
 ## Earlier work
 
