@@ -2,6 +2,7 @@ import sys
 
 from qdrant_client import QdrantClient
 
+from cases import make_case
 from compare import find_problems, search_qdrant
 from data import make_data
 from load import load
@@ -9,7 +10,7 @@ from load import load
 
 def check_seed(client, seed):
     """Build the data for one seed, search it, and return any problems."""
-    color, limit = "red", 10
+    color, limit = make_case(seed)
     vectors, colors, query = make_data(seed)
     load(client, vectors, colors)
     actual = search_qdrant(client, query, color, limit)
@@ -24,7 +25,8 @@ if __name__ == "__main__":
         problems = check_seed(client, seed)
         if problems:
             failed.append(seed)
-            print(f"seed {seed}: MISMATCH")
+            color, limit = make_case(seed)
+            print(f"seed {seed} ({color}, limit {limit}): MISMATCH")
             for problem in problems:
                 print("  ", problem)
     print(f"{count - len(failed)} of {count} seeds matched")
