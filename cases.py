@@ -15,6 +15,16 @@ FILTERS = [
     ("not", ["red"]),
     ("not", ["purple"]),
     ("not", ["red", "blue"]),
+    ("price", {"gte": 0, "lt": 10}),
+    ("price", {"gt": 0, "lte": 10}),
+    ("price", {"lt": 0}),
+    ("price", {"gte": 7, "lte": 7}),
+    ("price", {"gt": 7, "lt": 8}),  # no whole number fits
+    ("all", [("is", ["red"]), ("price", {"gte": 10})]),
+    ("all", [("not", ["red"]), ("price", {"gt": -5, "lt": 5})]),
+    ("either", [("is", ["blue"]), ("price", {"lt": 0})]),
+    ("either", [("not", ["red", "blue"]), ("price", {"gt": 19})]),
+    ("all", [("price", {"gte": 0}), ("either", [("is", ["red"]), ("price", {"lt": 5})])]),
 ]
 # 1000 is as many points as there are
 LIMITS = [1, 2, 10, 100, 1000]

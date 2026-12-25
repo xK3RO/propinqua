@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from brute_force import DISTANCES, brute_force
+from brute_force import DISTANCES, brute_force, matches
 from cases import FILTERS, make_case
 from compare import broken_rules, find_problems
 from data import SHAPES, make_data
@@ -14,7 +14,7 @@ VECTORS, FIELDS, QUERY = make_data(0)
 TRUTH = brute_force(VECTORS, FIELDS, QUERY, ("is", ["red"]), "dot")
 EVERYTHING = [(answer.id, answer.score) for answer in TRUTH]
 GOOD = EVERYTHING[:10]
-BLUE = FIELDS.index({"color": "blue"})
+BLUE = next(i for i, point in enumerate(FIELDS) if point["color"] == "blue")
 
 ALWAYS_WRONG = {
     "duplicate ids": GOOD[:9] + [GOOD[8]],
@@ -81,6 +81,21 @@ def test_filters_and_deleted_points():
         where = where and (where[0], list(where[1:]))
         assert where in FILTERS
         assert {a.id for a in brute_force(vectors, fields, vectors[0], where, "dot")} == ids
+
+
+def test_price_and_combined_filters():
+    points = [("red", 0), ("red", 10), ("blue", 7), ("green", None), ("green", 20)]
+    fields = [{"color": color, "price": price} for color, price in points]
+    wanted = [
+        (("price", {"gte": 0, "lt": 10}), {0, 2}),
+        (("price", {"gt": 0, "lte": 10}), {1, 2}),
+        (("price", {"gt": 7, "lt": 8}), set()),
+        (("all", [("is", ["red"]), ("price", {"gte": 10})]), {1}),
+        (("either", [("not", ["red", "blue"]), ("price", {"gt": 19})]), {3, 4}),
+    ]
+    for where, ids in wanted:
+        assert where in FILTERS
+        assert {i for i, point in enumerate(fields) if matches(point, where)} == ids
 
 
 def test_distances_by_hand():

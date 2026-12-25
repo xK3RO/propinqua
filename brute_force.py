@@ -1,9 +1,12 @@
+import operator
 from typing import NamedTuple
 
 import numpy as np
 
 # Databases work in 32-bit floats, so their scores can be off by about this much.
 ROUNDING = 1e-5
+
+COMPARE = {"gt": operator.gt, "gte": operator.ge, "lt": operator.lt, "lte": operator.le}
 
 
 class Answer(NamedTuple):
@@ -43,6 +46,14 @@ def matches(fields, where):
     if where is None:
         return True
     kind, wanted = where
+    if kind == "all":
+        return all(matches(fields, part) for part in wanted)
+    if kind == "either":
+        return any(matches(fields, part) for part in wanted)
+    if kind == "price":
+        price = fields["price"]
+        # a point without a price is never in a range
+        return price is not None and all(COMPARE[op](price, wanted[op]) for op in wanted)
     return fields["color"] not in wanted if kind == "not" else fields["color"] in wanted
 
 

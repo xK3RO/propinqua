@@ -11,14 +11,22 @@ def make_data(seed, shape="plain", count=1000, dim=16):
     """
     rng = np.random.default_rng(seed)
     vectors = rng.normal(size=(count, dim))
-    fields = [{"color": color} for color in rng.choice(COLORS, size=count).tolist()]
+    colors = rng.choice(COLORS, size=count).tolist()
     query = rng.normal(size=dim)
     rows = reshape(rng, shape, np.vstack([vectors, query])).astype(np.float32)
+    # a separate generator, so adding prices left the vectors as they were
+    prices = np.random.default_rng([seed, 4])
+    fields = [{"color": color, "price": random_price(prices)} for color in colors]
     return rows[:-1], fields, rows[-1]
 
 
 def random_fields(rng):
-    return {"color": str(rng.choice(COLORS))}
+    return {"color": str(rng.choice(COLORS)), "price": random_price(rng)}
+
+
+def random_price(rng):
+    """A whole number from -5 to 20. Some points have none."""
+    return None if rng.random() < 0.1 else int(rng.integers(-5, 21))
 
 
 def reshape(rng, shape, rows):

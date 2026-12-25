@@ -12,11 +12,23 @@ DISTANCES = {
     "euclid": ("<->", "vector_l2_ops", lambda d: -d),
     "manhattan": ("<+>", "vector_l1_ops", lambda d: -d),
 }
-FILTERS = {
-    "is": "WHERE color = (%(colors)s::text[])[1]",
-    "any": "WHERE color = ANY(%(colors)s)",
-    "not": "WHERE color <> ALL(%(colors)s)",
-}
+SIGNS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
+
+
+def make_filter(where, values):
+    """Return the filter as SQL, and add the numbers and colors it needs to values."""
+    kind, wanted = where
+    if kind in ("all", "either"):
+        parts = [make_filter(part, values) for part in wanted]
+        return "(" + (" AND " if kind == "all" else " OR ").join(parts) + ")"
+    if kind == "price":
+        values += wanted.values()
+        return " AND ".join(f"price {SIGNS[op]} %s" for op in wanted)
+    if kind == "is":
+        values.append(wanted[0])
+        return "color = %s"
+    values.append(wanted)
+    return "color <> ALL(%s)" if kind == "not" else "color = ANY(%s)"
 
 
 def as_text(vector):
@@ -38,12 +50,15 @@ class PgvectorDB:
         run = self.connection.execute
         run("DROP TABLE IF EXISTS items")
         run(
-            "CREATE TABLE items (id int PRIMARY KEY, color text, "
+            "CREATE TABLE items (id int PRIMARY KEY, color text, price int, "
             f"embedding vector({vectors.shape[1]}))"
         )
-        rows = [(i, fields[i]["color"], as_text(vectors[i])) for i in range(len(vectors))]
+        rows = [
+            (i, fields[i]["color"], fields[i]["price"], as_text(vectors[i]))
+            for i in range(len(vectors))
+        ]
         with self.connection.cursor() as cursor:
-            cursor.executemany("INSERT INTO items VALUES (%s, %s, %s)", rows)
+            cursor.executemany("INSERT INTO items VALUES (%s, %s, %s, %s)", rows)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
         self.load(vectors, fields, distance)
@@ -65,31 +80,36 @@ class PgvectorDB:
         if kind == "delete":
             run("DELETE FROM items WHERE id = %s", (point_id,))
         elif kind == "edit":
-            run("UPDATE items SET color = %s WHERE id = %s", (fields["color"], point_id))
+            run(
+                "UPDATE items SET color = %s, price = %s WHERE id = %s",
+                (fields["color"], fields["price"], point_id),
+            )
         else:
             run(
-                "INSERT INTO items VALUES (%s, %s, %s) ON CONFLICT (id) DO UPDATE "
-                "SET color = EXCLUDED.color, embedding = EXCLUDED.embedding",
-                (point_id, fields["color"], as_text(vector)),
+                "INSERT INTO items VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO UPDATE "
+                "SET color = EXCLUDED.color, price = EXCLUDED.price, "
+                "embedding = EXCLUDED.embedding",
+                (point_id, fields["color"], fields["price"], as_text(vector)),
             )
 
     def read_points(self, count):
         """Return {id: (fields, vector)} for every stored id below count."""
         rows = self.connection.execute(
-            "SELECT id, color, embedding::text FROM items WHERE id < %s", (count,)
+            "SELECT id, color, price, embedding::text FROM items WHERE id < %s", (count,)
         )
         return {
-            i: ({"color": color}, np.array(json.loads(vector), dtype=np.float32))
-            for i, color, vector in rows
+            i: ({"color": color, "price": price}, np.array(json.loads(vector), dtype=np.float32))
+            for i, color, price, vector in rows
         }
 
     def _search_sql(self, query, where, limit):
-        kind, colors = where or (None, None)
+        values = [as_text(query)]
+        rule = "WHERE " + make_filter(where, values) if where else ""
         sql = (
-            f"SELECT id, embedding {self.operator} %(query)s::vector AS distance FROM items "
-            f"{FILTERS.get(kind, '')} ORDER BY distance LIMIT %(limit)s"
+            f"SELECT id, embedding {self.operator} %s::vector AS distance FROM items "
+            f"{rule} ORDER BY distance LIMIT %s"
         )
-        return sql, {"query": as_text(query), "colors": colors, "limit": limit}
+        return sql, [*values, limit]
 
     def _choose_plan(self, exact, ef):
         """Exact search must not use the index, and approximate search must."""

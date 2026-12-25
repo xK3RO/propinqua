@@ -26,15 +26,27 @@ DISTANCES = {
     "manhattan": models.Distance.MANHATTAN,
 }
 
+FIELD_TYPES = {
+    "color": models.PayloadSchemaType.KEYWORD,
+    "price": models.PayloadSchemaType.INTEGER,
+}
+
 
 def make_filter(where):
     if where is None:
         return None
-    kind, colors = where
-    if kind == "is":
-        rule = models.FieldCondition(key="color", match=models.MatchValue(value=colors[0]))
+    kind, wanted = where
+    if kind == "all":
+        return models.Filter(must=[make_filter(part) for part in wanted])
+    if kind == "either":
+        return models.Filter(should=[make_filter(part) for part in wanted])
+    if kind == "price":
+        rule = models.FieldCondition(key="price", range=models.Range(**wanted))
         return models.Filter(must=[rule])
-    rule = models.FieldCondition(key="color", match=models.MatchAny(any=colors))
+    if kind == "is":
+        rule = models.FieldCondition(key="color", match=models.MatchValue(value=wanted[0]))
+        return models.Filter(must=[rule])
+    rule = models.FieldCondition(key="color", match=models.MatchAny(any=wanted))
     return models.Filter(must_not=[rule]) if kind == "not" else models.Filter(must=[rule])
 
 
@@ -65,9 +77,8 @@ class QdrantDB:
             ),
             quantization_config=COMPRESSIONS[compression],
         )
-        self.client.create_payload_index(
-            COLLECTION, "color", field_schema=models.PayloadSchemaType.KEYWORD, wait=True
-        )
+        for field, kind in FIELD_TYPES.items():
+            self.client.create_payload_index(COLLECTION, field, field_schema=kind, wait=True)
         self._insert(vectors, fields)
         self._wait_for_index(len(vectors))
 
@@ -103,8 +114,9 @@ class QdrantDB:
         points = self.client.retrieve(
             COLLECTION, ids=list(range(count)), with_payload=True, with_vectors=True
         )
+        # setting a field to null removes it, so fill missing fields back in as None
         return {
-            point.id: (point.payload, np.array(point.vector, dtype=np.float32))
+            point.id: ({name: point.payload.get(name) for name in FIELD_TYPES}, np.array(point.vector, dtype=np.float32))
             for point in points
         }
 

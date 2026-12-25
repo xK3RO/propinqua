@@ -24,7 +24,8 @@ Each seed picks a mix of:
 - **data:** 1,000 vectors that are plain random numbers, copies of each other,
   full of ties, mostly zeros, very different in length, huge or tiny
 - **distance:** dot product, cosine, Euclidean or Manhattan
-- **filter:** none, one value, any of several values, or not certain values
+- **filter:** none, one color, any of several colors, not certain colors, a price
+  range, or a mix of these joined with "and" or "or". Some points have no price.
 - **limit:** from 1 to all 1,000
 
 **Exact search** has to match the brute-force answer:
@@ -44,8 +45,8 @@ build its index a little differently each time.
 **Deletes and updates** are mixed in with searches. Every point is read back too,
 so a deleted point that is still there, or an update that got lost, is reported.
 
-Not tested yet: filters on numbers or on several fields, and the estimated scores
-Qdrant gives when it searches compressed vectors without rescoring.
+Not tested yet: filters on text, dates or lists, and the estimated scores Qdrant
+gives when it searches compressed vectors without rescoring.
 
 ## Run it
 
@@ -87,7 +88,7 @@ every push.
 
 ## How it fits together
 
-- `data.py` makes the vectors, colors and query from a seed
+- `data.py` makes the vectors, colors, prices and query from a seed
 - `cases.py` picks the filter and limit from a seed
 - `changes.py` plans deletes and updates from a seed
 - `brute_force.py` works out the right answer without a database
