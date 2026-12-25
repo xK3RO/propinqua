@@ -44,8 +44,8 @@ def check_round(db, step, vectors, fields, query, distance):
         db.apply(change)
     case = make_case(step)
     truth = brute_force(vectors, fields, query, case.where, distance)
-    actual = db.search(query, case.where, case.limit)
-    problems = find_problems(actual, truth, case.limit)
+    actual = db.search(query, case.where, case.limit, case.offset)
+    problems = find_problems(actual, truth, case.limit, case.offset)
     return problems + check_points(db, vectors, fields, distance)
 
 

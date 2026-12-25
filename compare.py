@@ -29,15 +29,15 @@ def broken_rules(actual, truth, limit):
     return problems
 
 
-def find_problems(actual, truth, limit):
-    """Check an exact search. An empty list means a match."""
+def find_problems(actual, truth, limit, offset=0):
+    """Check an exact search that skips the best `offset` results. Empty means a match."""
     real = {answer.id: answer for answer in truth}
     problems = broken_rules(actual, truth, limit)
-    expected = truth[:limit]
+    expected = truth[offset : offset + limit]
     if len(actual) != len(expected):
         problems.append(f"got {len(actual)} results, expected {len(expected)}")
     # compare scores by rank, so tied points may swap places
-    for rank, ((i, _), answer) in enumerate(zip(actual, expected), start=1):
+    for rank, ((i, _), answer) in enumerate(zip(actual, expected), start=offset + 1):
         if i in real and abs(real[i].score - answer.score) > real[i].slack + answer.slack:
             problems.append(f"rank {rank}: got id {i}, expected id {answer.id}")
     return problems
@@ -49,16 +49,19 @@ def check_seed(db, seed):
     vectors, fields, query = make_data(seed, case.shape)
     db.load(vectors, fields, case.distance)
     truth = brute_force(vectors, fields, query, case.where, case.distance)
-    actual = db.search(query, case.where, case.limit)
-    return actual, truth, find_problems(actual, truth, case.limit)
+    actual = db.search(query, case.where, case.limit, case.offset)
+    return actual, truth, find_problems(actual, truth, case.limit, case.offset)
 
 
 if __name__ == "__main__":
     seed, db = read_command(0)
     actual, truth, problems = check_seed(db, seed)
     print(make_case(seed))
+    offset = make_case(seed).offset
     print("rank  database              brute force")
-    for rank, ((i, score), answer) in enumerate(zip(actual[:10], truth), start=1):
+    for rank, ((i, score), answer) in enumerate(
+        zip(actual[:10], truth[offset:]), start=offset + 1
+    ):
         print(f"{rank:>4}  {i:>4} {score:>13.6g}    {answer.id:>4} {answer.score:>13.6g}")
     for problem in problems:
         print("PROBLEM:", problem)

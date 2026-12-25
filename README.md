@@ -27,6 +27,7 @@ Each seed picks a mix of:
 - **filter:** none, one color, any of several colors, not certain colors, a price
   range, or a mix of these joined with "and" or "or". Some points have no price.
 - **limit:** from 1 to all 1,000
+- **offset:** how many of the best results to skip, from 0 to 100
 
 **Exact search** has to match the brute-force answer:
 
@@ -89,7 +90,7 @@ every push.
 ## How it fits together
 
 - `data.py` makes the vectors, colors, prices and query from a seed
-- `cases.py` picks the filter and limit from a seed
+- `cases.py` picks the filter, limit and offset from a seed
 - `changes.py` plans deletes and updates from a seed
 - `brute_force.py` works out the right answer without a database
 - `shrink.py` keeps trying simpler versions of a search that still go wrong

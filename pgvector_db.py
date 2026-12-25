@@ -68,10 +68,10 @@ class PgvectorDB:
         )
         self._check_plans(vectors[0])
 
-    def search(self, query, where, limit, exact=True, ef=None):
+    def search(self, query, where, limit, offset=0, exact=True, ef=None):
         """Return (id, score) pairs, best first. A higher score is always better."""
         self._choose_plan(exact, ef)
-        rows = self.connection.execute(*self._search_sql(query, where, limit)).fetchall()
+        rows = self.connection.execute(*self._search_sql(query, where, limit, offset)).fetchall()
         return [(row[0], self.to_score(row[1])) for row in rows]
 
     def apply(self, change):
@@ -102,14 +102,14 @@ class PgvectorDB:
             for i, color, price, vector in rows
         }
 
-    def _search_sql(self, query, where, limit):
+    def _search_sql(self, query, where, limit, offset=0):
         values = [as_text(query)]
         rule = "WHERE " + make_filter(where, values) if where else ""
         sql = (
             f"SELECT id, embedding {self.operator} %s::vector AS distance FROM items "
-            f"{rule} ORDER BY distance LIMIT %s"
+            f"{rule} ORDER BY distance LIMIT %s OFFSET %s"
         )
-        return sql, [*values, limit]
+        return sql, [*values, limit, offset]
 
     def _choose_plan(self, exact, ef):
         """Exact search must not use the index, and approximate search must."""

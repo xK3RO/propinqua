@@ -16,15 +16,16 @@ class Search(NamedTuple):
     query: np.ndarray
     where: tuple | None
     limit: int
+    offset: int
     distance: str
 
 
 def problems_in(db, search):
     """Run one exact search on a fresh table and return what is wrong with it."""
-    vectors, fields, query, where, limit, distance = search
+    vectors, fields, query, where, limit, offset, distance = search
     db.load(vectors, fields, distance)
     truth = brute_force(vectors, fields, query, where, distance)
-    return find_problems(db.search(query, where, limit), truth, limit)
+    return find_problems(db.search(query, where, limit, offset), truth, limit, offset)
 
 
 def keep_rows(search, keep):
@@ -41,6 +42,8 @@ def one_digit(numbers):
 def smaller(search):
     """Yield simpler versions of a search, biggest cuts first."""
     count, dim = search.vectors.shape
+    if search.offset:  # first, because skipped rows can't be cut
+        yield search._replace(offset=0)
     size = count // 2
     while size:
         for start in range(0, count, size):
@@ -83,13 +86,15 @@ if __name__ == "__main__":
     seed, db = read_command(0)
     case = make_case(seed)
     vectors, fields, query = make_data(seed, case.shape)
-    search = Search(vectors, fields, query, case.where, case.limit, case.distance)
+    search = Search(
+        vectors, fields, query, case.where, case.limit, case.offset, case.distance
+    )
     if not problems_in(db, search):
         sys.exit(f"seed {seed} has no problem to shrink")
     search = shrink(db, search)
     print(f"seed {seed}, from {len(vectors)} points down to {len(search.vectors)}")
     print("distance:", search.distance)
-    print("filter:", search.where, "| limit:", search.limit)
+    print("filter:", search.where, "| limit:", search.limit, "| offset:", search.offset)
     print("query:", search.query.tolist())
     for i, (vector, point) in enumerate(zip(search.vectors, search.fields)):
         print(f"point {i}: {point} {vector.tolist()}")

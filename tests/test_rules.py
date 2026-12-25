@@ -52,6 +52,12 @@ def test_missed_result_is_only_wrong_in_exact_search():
     assert approximate(missed) == []
 
 
+def test_offset_skips_the_best_results():
+    assert find_problems(EVERYTHING[5:15], TRUTH, 10, offset=5) == []
+    assert find_problems(EVERYTHING[4:14], TRUTH, 10, offset=5)
+    assert find_problems([], TRUTH, 10, offset=len(TRUTH)) == []
+
+
 def test_rounding_is_not_a_problem():
     rounded = [(i, score * (1 + 1e-7)) for i, score in GOOD]
     assert exact(rounded) == []

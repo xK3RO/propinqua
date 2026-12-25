@@ -28,6 +28,8 @@ FILTERS = [
 ]
 # 1000 is as many points as there are
 LIMITS = [1, 2, 10, 100, 1000]
+# how many of the best results to skip, like asking for page 2
+OFFSETS = [0, 0, 1, 10, 100]
 
 
 class Case(NamedTuple):
@@ -35,6 +37,7 @@ class Case(NamedTuple):
     distance: str
     where: tuple | None
     limit: int
+    offset: int
 
 
 def pick(rng, options):
@@ -46,5 +49,9 @@ def make_case(seed):
     # [seed, 1] keeps these choices separate from the ones in data.py
     rng = np.random.default_rng([seed, 1])
     return Case(
-        pick(rng, SHAPES), pick(rng, list(DISTANCES)), pick(rng, FILTERS), pick(rng, LIMITS)
+        pick(rng, SHAPES),
+        pick(rng, list(DISTANCES)),
+        pick(rng, FILTERS),
+        pick(rng, LIMITS),
+        pick(rng, OFFSETS),
     )

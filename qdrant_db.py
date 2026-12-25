@@ -82,7 +82,7 @@ class QdrantDB:
         self._insert(vectors, fields)
         self._wait_for_index(len(vectors))
 
-    def search(self, query, where, limit, exact=True, ef=None):
+    def search(self, query, where, limit, offset=0, exact=True, ef=None):
         """Return (id, score) pairs, best first. A higher score is always better."""
         result = self.client.query_points(
             collection_name=COLLECTION,
@@ -95,6 +95,7 @@ class QdrantDB:
                 quantization=models.QuantizationSearchParams(rescore=True),
             ),
             limit=limit,
+            offset=offset,
         )
         sign = -1 if self.distance in ("euclid", "manhattan") else 1
         return [(point.id, sign * point.score) for point in result.points]
