@@ -10,11 +10,11 @@ from cases import FILTERS, make_case
 from compare import broken_rules, find_problems
 from data import SHAPES, make_data
 
-VECTORS, COLORS, QUERY = make_data(0)
-TRUTH = brute_force(VECTORS, COLORS, QUERY, ("is", ["red"]), "dot")
+VECTORS, FIELDS, QUERY = make_data(0)
+TRUTH = brute_force(VECTORS, FIELDS, QUERY, ("is", ["red"]), "dot")
 EVERYTHING = [(answer.id, answer.score) for answer in TRUTH]
 GOOD = EVERYTHING[:10]
-BLUE = COLORS.index("blue")
+BLUE = FIELDS.index({"color": "blue"})
 
 ALWAYS_WRONG = {
     "duplicate ids": GOOD[:9] + [GOOD[8]],
@@ -61,14 +61,14 @@ def test_ties_may_swap():
     vectors = VECTORS.copy()
     first, second = GOOD[0][0], GOOD[1][0]
     vectors[second] = vectors[first]
-    truth = brute_force(vectors, COLORS, QUERY, ("is", ["red"]), "dot")
+    truth = brute_force(vectors, FIELDS, QUERY, ("is", ["red"]), "dot")
     tied = [(answer.id, answer.score) for answer in truth[:10]]
     swapped = [tied[1], tied[0]] + tied[2:]
     assert find_problems(swapped, truth, 10) == []
 
 
 def test_filters_and_deleted_points():
-    colors = ["red", "green", "blue", None]
+    fields = [{"color": "red"}, {"color": "green"}, {"color": "blue"}, None]
     vectors = np.eye(4, dtype=np.float32)
     wanted = {
         None: {0, 1, 2},
@@ -80,7 +80,7 @@ def test_filters_and_deleted_points():
     for where, ids in wanted.items():
         where = where and (where[0], list(where[1:]))
         assert where in FILTERS
-        assert {a.id for a in brute_force(vectors, colors, vectors[0], where, "dot")} == ids
+        assert {a.id for a in brute_force(vectors, fields, vectors[0], where, "dot")} == ids
 
 
 def test_distances_by_hand():

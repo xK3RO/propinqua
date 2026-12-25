@@ -6,7 +6,7 @@ import approx
 import churn
 from databases import DATABASES
 
-KINDS = ["delete", "recolor", "replace"]
+KINDS = ["delete", "edit", "replace"]
 
 
 @pytest.fixture(scope="module", params=DATABASES)

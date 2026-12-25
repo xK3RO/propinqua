@@ -46,9 +46,9 @@ def find_problems(actual, truth, limit):
 def check_seed(db, seed):
     """Build the data for one seed, search it, and return any problems."""
     case = make_case(seed)
-    vectors, colors, query = make_data(seed, case.shape)
-    db.load(vectors, colors, case.distance)
-    truth = brute_force(vectors, colors, query, case.where, case.distance)
+    vectors, fields, query = make_data(seed, case.shape)
+    db.load(vectors, fields, case.distance)
+    truth = brute_force(vectors, fields, query, case.where, case.distance)
     actual = db.search(query, case.where, case.limit)
     return actual, truth, find_problems(actual, truth, case.limit)
 

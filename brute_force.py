@@ -36,23 +36,23 @@ def manhattan(vectors, query):
 DISTANCES = {"dot": dot, "cosine": cosine, "euclid": euclid, "manhattan": manhattan}
 
 
-def matches(color, where):
-    """Decide if a point passes the filter. A color of None means it was deleted."""
-    if color is None:
+def matches(fields, where):
+    """Decide if a point passes the filter. Fields of None mean it was deleted."""
+    if fields is None:
         return False
     if where is None:
         return True
     kind, wanted = where
-    return color not in wanted if kind == "not" else color in wanted
+    return fields["color"] not in wanted if kind == "not" else fields["color"] in wanted
 
 
-def brute_force(vectors, colors, query, where, distance):
+def brute_force(vectors, fields, query, where, distance):
     """Return every matching point as an Answer, best first."""
     # 64-bit floats, so this side is more accurate than the database
     scores, slacks = DISTANCES[distance](vectors.astype(float), query.astype(float))
     answers = [
         Answer(i, float(scores[i]), float(slacks[i]))
         for i in range(len(vectors))
-        if matches(colors[i], where)
+        if matches(fields[i], where)
     ]
     return sorted(answers, key=lambda answer: -answer.score)

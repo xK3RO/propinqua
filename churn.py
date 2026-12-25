@@ -20,43 +20,43 @@ def same_vector(stored, sent, distance):
     return np.array_equal(stored, sent)
 
 
-def check_points(db, vectors, colors, distance):
+def check_points(db, vectors, fields, distance):
     """Compare every stored point with what should be there now."""
     problems = []
-    stored = db.read_points(len(colors))
-    for i, color in enumerate(colors):
-        if color is None:
+    stored = db.read_points(len(fields))
+    for i, expected in enumerate(fields):
+        if expected is None:
             if i in stored:
                 problems.append(f"id {i} was deleted but is still stored")
         elif i not in stored:
             problems.append(f"id {i} is missing")
-        elif stored[i][0] != color:
-            problems.append(f"id {i} has color {stored[i][0]}, expected {color}")
+        elif stored[i][0] != expected:
+            problems.append(f"id {i} has {stored[i][0]}, expected {expected}")
         elif not same_vector(stored[i][1], vectors[i], distance):
             problems.append(f"id {i} has the wrong vector")
     return problems
 
 
-def check_round(db, step, vectors, colors, query, distance):
+def check_round(db, step, vectors, fields, query, distance):
     """Make one batch of changes, then search and compare."""
-    for change in make_changes(step, vectors, colors):
-        apply_locally(change, vectors, colors)
+    for change in make_changes(step, vectors, fields):
+        apply_locally(change, vectors, fields)
         db.apply(change)
     case = make_case(step)
-    truth = brute_force(vectors, colors, query, case.where, distance)
+    truth = brute_force(vectors, fields, query, case.where, distance)
     actual = db.search(query, case.where, case.limit)
     problems = find_problems(actual, truth, case.limit)
-    return problems + check_points(db, vectors, colors, distance)
+    return problems + check_points(db, vectors, fields, distance)
 
 
 def check_seed(db, seed):
     case = make_case(seed)
-    vectors, colors, query = make_data(seed, case.shape)
-    db.load(vectors, colors, case.distance)
+    vectors, fields, query = make_data(seed, case.shape)
+    db.load(vectors, fields, case.distance)
     problems = []
     for number in range(ROUNDS):
         step = seed * ROUNDS + number  # a different seed for every round
-        for problem in check_round(db, step, vectors, colors, query, case.distance):
+        for problem in check_round(db, step, vectors, fields, query, case.distance):
             problems.append(f"round {number}: {problem}")
     return problems
 

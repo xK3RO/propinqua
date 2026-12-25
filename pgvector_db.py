@@ -33,7 +33,7 @@ class PgvectorDB:
         self.connection = psycopg.connect(ADDRESS, autocommit=True, prepare_threshold=None)
         self.connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
-    def load(self, vectors, colors, distance):
+    def load(self, vectors, fields, distance):
         self.operator, self.index_type, self.to_score = DISTANCES[distance]
         run = self.connection.execute
         run("DROP TABLE IF EXISTS items")
@@ -41,12 +41,12 @@ class PgvectorDB:
             "CREATE TABLE items (id int PRIMARY KEY, color text, "
             f"embedding vector({vectors.shape[1]}))"
         )
-        rows = [(i, colors[i], as_text(vectors[i])) for i in range(len(vectors))]
+        rows = [(i, fields[i]["color"], as_text(vectors[i])) for i in range(len(vectors))]
         with self.connection.cursor() as cursor:
             cursor.executemany("INSERT INTO items VALUES (%s, %s, %s)", rows)
 
-    def load_indexed(self, vectors, colors, distance, compression="none"):
-        self.load(vectors, colors, distance)
+    def load_indexed(self, vectors, fields, distance, compression="none"):
+        self.load(vectors, fields, distance)
         self.connection.execute(
             f"CREATE INDEX items_hnsw ON items USING hnsw (embedding {self.index_type}) "
             "WITH (m = 8, ef_construction = 32)"
@@ -60,25 +60,28 @@ class PgvectorDB:
         return [(row[0], self.to_score(row[1])) for row in rows]
 
     def apply(self, change):
-        kind, point_id, color, vector = change
+        kind, point_id, fields, vector = change
         run = self.connection.execute
         if kind == "delete":
             run("DELETE FROM items WHERE id = %s", (point_id,))
-        elif kind == "recolor":
-            run("UPDATE items SET color = %s WHERE id = %s", (color, point_id))
+        elif kind == "edit":
+            run("UPDATE items SET color = %s WHERE id = %s", (fields["color"], point_id))
         else:
             run(
                 "INSERT INTO items VALUES (%s, %s, %s) ON CONFLICT (id) DO UPDATE "
                 "SET color = EXCLUDED.color, embedding = EXCLUDED.embedding",
-                (point_id, color, as_text(vector)),
+                (point_id, fields["color"], as_text(vector)),
             )
 
     def read_points(self, count):
-        """Return {id: (color, vector)} for every stored id below count."""
+        """Return {id: (fields, vector)} for every stored id below count."""
         rows = self.connection.execute(
             "SELECT id, color, embedding::text FROM items WHERE id < %s", (count,)
         )
-        return {i: (color, np.array(json.loads(v), dtype=np.float32)) for i, color, v in rows}
+        return {
+            i: ({"color": color}, np.array(json.loads(vector), dtype=np.float32))
+            for i, color, vector in rows
+        }
 
     def _search_sql(self, query, where, limit):
         kind, colors = where or (None, None)

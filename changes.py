@@ -1,30 +1,30 @@
 import numpy as np
 
-from data import COLORS
+from data import random_fields
 
 
-def make_changes(seed, vectors, colors, count=20):
-    """Plan random changes. A color of None means the point is deleted."""
+def make_changes(seed, vectors, fields, count=20):
+    """Plan random changes as (kind, point_id, fields, vector). Fields of None mean deleted."""
     rng = np.random.default_rng([seed, 2])
-    colors = list(colors)
+    fields = list(fields)
     changes = []
     for _ in range(count):
-        point_id = int(rng.integers(len(colors)))
-        kind = str(rng.choice(["delete", "recolor", "replace"]))
-        if colors[point_id] is None:
+        point_id = int(rng.integers(len(fields)))
+        kind = str(rng.choice(["delete", "edit", "replace"]))
+        if fields[point_id] is None:
             kind = "replace"  # the only way to bring a deleted point back
-        color = None if kind == "delete" else str(rng.choice(COLORS))
+        new = None if kind == "delete" else random_fields(rng)
         vector = None
         if kind == "replace":
             # shuffle another point's numbers, so the new vector is just as hard to search
             vector = rng.permutation(vectors[rng.integers(len(vectors))])
-        colors[point_id] = color
-        changes.append((kind, point_id, color, vector))
+        fields[point_id] = new
+        changes.append((kind, point_id, new, vector))
     return changes
 
 
-def apply_locally(change, vectors, colors):
-    kind, point_id, color, vector = change
-    colors[point_id] = color
+def apply_locally(change, vectors, fields):
+    kind, point_id, new, vector = change
+    fields[point_id] = new
     if kind == "replace":
         vectors[point_id] = vector

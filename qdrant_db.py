@@ -49,11 +49,11 @@ class QdrantDB:
         limits = httpx.Limits(max_keepalive_connections=5, keepalive_expiry=2)
         self.client = QdrantClient(url="http://localhost:6333", limits=limits)
 
-    def load(self, vectors, colors, distance):
+    def load(self, vectors, fields, distance):
         self._create(vectors.shape[1], distance)
-        self._insert(vectors, colors)
+        self._insert(vectors, fields)
 
-    def load_indexed(self, vectors, colors, distance, compression="none"):
+    def load_indexed(self, vectors, fields, distance, compression="none"):
         """Load the data with settings that force Qdrant to build its HNSW index."""
         self._create(
             vectors.shape[1],
@@ -68,7 +68,7 @@ class QdrantDB:
         self.client.create_payload_index(
             COLLECTION, "color", field_schema=models.PayloadSchemaType.KEYWORD, wait=True
         )
-        self._insert(vectors, colors)
+        self._insert(vectors, fields)
         self._wait_for_index(len(vectors))
 
     def search(self, query, where, limit, exact=True, ef=None):
@@ -89,26 +89,22 @@ class QdrantDB:
         return [(point.id, sign * point.score) for point in result.points]
 
     def apply(self, change):
-        kind, point_id, color, vector = change
+        kind, point_id, fields, vector = change
         if kind == "delete":
             self.client.delete(COLLECTION, points_selector=[point_id], wait=True)
-        elif kind == "recolor":
-            self.client.set_payload(
-                COLLECTION, payload={"color": color}, points=[point_id], wait=True
-            )
+        elif kind == "edit":
+            self.client.set_payload(COLLECTION, payload=fields, points=[point_id], wait=True)
         else:
-            point = models.PointStruct(
-                id=point_id, vector=vector.tolist(), payload={"color": color}
-            )
+            point = models.PointStruct(id=point_id, vector=vector.tolist(), payload=fields)
             self.client.upsert(COLLECTION, points=[point], wait=True)
 
     def read_points(self, count):
-        """Return {id: (color, vector)} for every stored id below count."""
+        """Return {id: (fields, vector)} for every stored id below count."""
         points = self.client.retrieve(
             COLLECTION, ids=list(range(count)), with_payload=True, with_vectors=True
         )
         return {
-            point.id: (point.payload.get("color"), np.array(point.vector, dtype=np.float32))
+            point.id: (point.payload, np.array(point.vector, dtype=np.float32))
             for point in points
         }
 
@@ -123,9 +119,9 @@ class QdrantDB:
             **options,
         )
 
-    def _insert(self, vectors, colors):
+    def _insert(self, vectors, fields):
         points = [
-            models.PointStruct(id=i, vector=vectors[i].tolist(), payload={"color": colors[i]})
+            models.PointStruct(id=i, vector=vectors[i].tolist(), payload=fields[i])
             for i in range(len(vectors))
         ]
         self.client.upsert(collection_name=COLLECTION, points=points, wait=True)

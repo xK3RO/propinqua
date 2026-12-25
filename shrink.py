@@ -12,7 +12,7 @@ from databases import read_command
 
 class Search(NamedTuple):
     vectors: np.ndarray
-    colors: list
+    fields: list
     query: np.ndarray
     where: tuple | None
     limit: int
@@ -21,15 +21,15 @@ class Search(NamedTuple):
 
 def problems_in(db, search):
     """Run one exact search on a fresh table and return what is wrong with it."""
-    vectors, colors, query, where, limit, distance = search
-    db.load(vectors, colors, distance)
-    truth = brute_force(vectors, colors, query, where, distance)
+    vectors, fields, query, where, limit, distance = search
+    db.load(vectors, fields, distance)
+    truth = brute_force(vectors, fields, query, where, distance)
     return find_problems(db.search(query, where, limit), truth, limit)
 
 
 def keep_rows(search, keep):
-    colors = [color for color, kept in zip(search.colors, keep) if kept]
-    return search._replace(vectors=search.vectors[keep], colors=colors)
+    fields = [point for point, kept in zip(search.fields, keep) if kept]
+    return search._replace(vectors=search.vectors[keep], fields=fields)
 
 
 def one_digit(numbers):
@@ -82,8 +82,8 @@ def shrink(db, search):
 if __name__ == "__main__":
     seed, db = read_command(0)
     case = make_case(seed)
-    vectors, colors, query = make_data(seed, case.shape)
-    search = Search(vectors, colors, query, case.where, case.limit, case.distance)
+    vectors, fields, query = make_data(seed, case.shape)
+    search = Search(vectors, fields, query, case.where, case.limit, case.distance)
     if not problems_in(db, search):
         sys.exit(f"seed {seed} has no problem to shrink")
     search = shrink(db, search)
@@ -91,7 +91,7 @@ if __name__ == "__main__":
     print("distance:", search.distance)
     print("filter:", search.where, "| limit:", search.limit)
     print("query:", search.query.tolist())
-    for i, (vector, color) in enumerate(zip(search.vectors, search.colors)):
-        print(f"point {i}: {color} {vector.tolist()}")
+    for i, (vector, point) in enumerate(zip(search.vectors, search.fields)):
+        print(f"point {i}: {point} {vector.tolist()}")
     for problem in problems_in(db, search):
         print("PROBLEM:", problem)

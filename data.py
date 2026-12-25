@@ -5,13 +5,20 @@ SHAPES = ["plain", "copies", "ties", "sparse", "mixed", "huge", "tiny"]
 
 
 def make_data(seed, shape="plain", count=1000, dim=16):
-    """Same seed, same data. Row number is the point's id."""
+    """Same seed, same data. Row number is the point's id.
+
+    fields has one dict per point, with everything stored next to its vector.
+    """
     rng = np.random.default_rng(seed)
     vectors = rng.normal(size=(count, dim))
-    colors = rng.choice(COLORS, size=count).tolist()
+    fields = [{"color": color} for color in rng.choice(COLORS, size=count).tolist()]
     query = rng.normal(size=dim)
     rows = reshape(rng, shape, np.vstack([vectors, query])).astype(np.float32)
-    return rows[:-1], colors, rows[-1]
+    return rows[:-1], fields, rows[-1]
+
+
+def random_fields(rng):
+    return {"color": str(rng.choice(COLORS))}
 
 
 def reshape(rng, shape, rows):

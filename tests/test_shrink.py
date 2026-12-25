@@ -8,12 +8,12 @@ from shrink import Search, problems_in, shrink
 class BrokenDB:
     """Correct, except that any point starting with a number above 2 gets a wrong score."""
 
-    def load(self, vectors, colors, distance):
-        self.data = vectors, colors, distance
+    def load(self, vectors, fields, distance):
+        self.data = vectors, fields, distance
 
     def search(self, query, where, limit):
-        vectors, colors, distance = self.data
-        answers = brute_force(vectors, colors, query, where, distance)
+        vectors, fields, distance = self.data
+        answers = brute_force(vectors, fields, query, where, distance)
         return [
             (answer.id, answer.score + (1 if vectors[answer.id][0] > 2 else 0))
             for answer in answers[:limit]
@@ -21,8 +21,8 @@ class BrokenDB:
 
 
 def test_shrinks_to_one_point():
-    vectors, colors, query = make_data(0)
-    search = Search(vectors, colors, query, ("not", ["red"]), 100, "euclid")
+    vectors, fields, query = make_data(0)
+    search = Search(vectors, fields, query, ("not", ["red"]), 100, "euclid")
     assert problems_in(BrokenDB(), search)
     small = shrink(BrokenDB(), search)
     assert problems_in(BrokenDB(), small)
