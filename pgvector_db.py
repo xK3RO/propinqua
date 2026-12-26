@@ -74,6 +74,14 @@ class PgvectorDB:
         rows = self.connection.execute(*self._search_sql(query, where, limit, offset)).fetchall()
         return [(row[0], self.to_score(row[1])) for row in rows]
 
+    def search_batch(self, searches):
+        """Send many exact searches without waiting in between. See search for the results."""
+        self._choose_plan(exact=True, ef=None)
+        with self.connection.pipeline():
+            cursors = [self.connection.execute(*self._search_sql(*search)) for search in searches]
+            answers = [cursor.fetchall() for cursor in cursors]
+        return [[(row[0], self.to_score(row[1])) for row in rows] for rows in answers]
+
     def apply(self, change):
         kind, point_id, fields, vector = change
         run = self.connection.execute

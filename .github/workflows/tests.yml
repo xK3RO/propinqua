@@ -33,6 +33,8 @@ jobs:
       - run: python -m pytest
       - run: python sweep.py 100 qdrant
       - run: python sweep.py 100 pgvector
+      - run: python batch.py 20 qdrant
+      - run: python batch.py 20 pgvector
       - run: python churn.py 20 qdrant
       - run: python churn.py 20 pgvector
       - run: python approx.py 5 qdrant

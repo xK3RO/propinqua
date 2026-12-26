@@ -84,11 +84,27 @@ class QdrantDB:
 
     def search(self, query, where, limit, offset=0, exact=True, ef=None):
         """Return (id, score) pairs, best first. A higher score is always better."""
+        request = self._request(query, where, limit, offset, exact, ef)
         result = self.client.query_points(
-            collection_name=COLLECTION,
+            COLLECTION,
+            query=request.query,
+            query_filter=request.filter,
+            search_params=request.params,
+            limit=limit,
+            offset=offset,
+        )
+        return self._read(result)
+
+    def search_batch(self, searches):
+        """Run many exact searches in one request. Each is (query, where, limit, offset)."""
+        requests = [self._request(*search) for search in searches]
+        return [self._read(result) for result in self.client.query_batch_points(COLLECTION, requests)]
+
+    def _request(self, query, where, limit, offset=0, exact=True, ef=None):
+        return models.QueryRequest(
             query=query.tolist(),
-            query_filter=make_filter(where),
-            search_params=models.SearchParams(
+            filter=make_filter(where),
+            params=models.SearchParams(
                 exact=exact,
                 hnsw_ef=ef,
                 # if vectors are compressed, final scores must come from the originals
@@ -97,6 +113,8 @@ class QdrantDB:
             limit=limit,
             offset=offset,
         )
+
+    def _read(self, result):
         sign = -1 if self.distance in ("euclid", "manhattan") else 1
         return [(point.id, sign * point.score) for point in result.points]
 

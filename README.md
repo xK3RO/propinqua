@@ -15,6 +15,7 @@ people had already reported. See [findings](findings/0001-short-cosine.md).
 | | Qdrant 1.21.0 | pgvector 1.0.0 |
 |---|---|---|
 | Exact search | yes | yes |
+| Many exact searches in one batch | yes | yes |
 | Approximate (HNSW) search | yes | yes |
 | Deletes and updates | yes | yes |
 | Compressed vectors | scalar, binary, product, turbo | not yet |
@@ -69,6 +70,7 @@ database is `qdrant` if you leave it out.
 |---|---|---|
 | `compare.py` | shows one search next to the brute-force answer | seed, 0 by default |
 | `sweep.py` | exact search | how many seeds, 100 by default |
+| `batch.py` | many exact searches sent in one go | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `approx.py` | approximate search, for each kind of compression | how many seeds, 10 by default |
 | `shrink.py` | cuts a mismatch from `sweep.py` down to its smallest form | seed |

@@ -3,6 +3,7 @@
 import pytest
 
 import approx
+import batch
 import churn
 from databases import DATABASES
 
@@ -27,6 +28,13 @@ def lose(db, kind):
 def test_nothing_lost(db):
     assert churn.check_seed(db, 0) == []
     assert approx.check_seed(db, 0)[0] == []
+
+
+def test_batch_notices_swapped_answers(db, monkeypatch):
+    assert batch.check_seed(db, 0) == []
+    real_search = db.search_batch
+    monkeypatch.setattr(db, "search_batch", lambda searches: real_search(searches)[::-1])
+    assert batch.check_seed(db, 0)
 
 
 @pytest.mark.parametrize("kind", KINDS)
