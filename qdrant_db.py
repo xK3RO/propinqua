@@ -66,8 +66,9 @@ class QdrantDB:
         limits = httpx.Limits(max_keepalive_connections=5, keepalive_expiry=2)
         self.client = QdrantClient(url="http://localhost:6333", limits=limits)
 
-    def load(self, vectors, fields, distance):
-        self._create(vectors.shape[1], distance)
+    def load(self, vectors, fields, distance, half=False):
+        """half stores each number in 16 bits instead of 32."""
+        self._create(vectors.shape[1], distance, half)
         self._insert(vectors, fields)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
@@ -144,14 +145,18 @@ class QdrantDB:
             for point in points
         }
 
-    def _create(self, dim, distance, **options):
+    def _create(self, dim, distance, half=False, **options):
         self.distance = distance
         # start empty so old points can't affect the run
         if self.client.collection_exists(COLLECTION):
             self.client.delete_collection(COLLECTION)
         self.client.create_collection(
             collection_name=COLLECTION,
-            vectors_config=models.VectorParams(size=dim, distance=DISTANCES[distance]),
+            vectors_config=models.VectorParams(
+                size=dim,
+                distance=DISTANCES[distance],
+                datatype=models.Datatype.FLOAT16 if half else models.Datatype.FLOAT32,
+            ),
             **options,
         )
 

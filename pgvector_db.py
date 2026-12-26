@@ -52,13 +52,15 @@ class PgvectorDB:
         self.connection = psycopg.connect(ADDRESS, autocommit=True, prepare_threshold=None)
         self.connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
-    def load(self, vectors, fields, distance):
+    def load(self, vectors, fields, distance, half=False):
+        """half stores each number in 16 bits instead of 32."""
+        self.vector_type = "halfvec" if half else "vector"
         self.operator, self.index_type, self.to_score = DISTANCES[distance]
         run = self.connection.execute
         run("DROP TABLE IF EXISTS items")
         run(
             "CREATE TABLE items (id int PRIMARY KEY, color text, price int, tags text[], "
-            f"embedding vector({vectors.shape[1]}))"
+            f"embedding {self.vector_type}({vectors.shape[1]}))"
         )
         rows = [
             (i, *as_columns(fields[i]), as_text(vectors[i]))
@@ -121,7 +123,7 @@ class PgvectorDB:
         values = [as_text(query)]
         rule = "WHERE " + make_filter(where, values) if where else ""
         sql = (
-            f"SELECT id, embedding {self.operator} %s::vector AS distance FROM items "
+            f"SELECT id, embedding {self.operator} %s::{self.vector_type} AS distance FROM items "
             f"{rule} ORDER BY distance LIMIT %s OFFSET %s"
         )
         return sql, [*values, limit, offset]

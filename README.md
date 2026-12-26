@@ -49,6 +49,10 @@ build its index a little differently each time.
 **Deletes and updates** are mixed in with searches. Every point is read back too,
 so a deleted point that is still there, or an update that got lost, is reported.
 
+**Half-size numbers** (16-bit floats) are searched the same way as exact search. The
+right answer is worked out from the rounded numbers, since those are what is stored.
+Huge and tiny vectors are left out, because 16 bits can't hold them.
+
 Not tested yet: filters on text or dates, and the estimated scores Qdrant
 gives when it searches compressed vectors without rescoring.
 
@@ -72,6 +76,7 @@ database is `qdrant` if you leave it out.
 | `compare.py` | shows one search next to the brute-force answer | seed, 0 by default |
 | `sweep.py` | exact search | how many seeds, 100 by default |
 | `batch.py` | many exact searches sent in one go | how many seeds, 20 by default |
+| `half.py` | exact search on vectors stored as 16-bit floats | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `approx.py` | approximate search, for each kind of compression | how many seeds, 10 by default |
 | `shrink.py` | cuts a mismatch from `sweep.py` down to its smallest form | seed |
