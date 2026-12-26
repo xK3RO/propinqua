@@ -90,6 +90,21 @@ def test_filters_and_deleted_points():
         assert {a.id for a in brute_force(vectors, fields, vectors[0], where, "dot")} == ids
 
 
+def test_tag_filters():
+    fields = [{"tags": tags} for tags in ([], ["sale"], ["rare", "new"], ["new", "sale", "rare"])]
+    wanted = [
+        (("tagged", ["sale"]), {1, 3}),
+        (("tagged", ["new", "rare"]), {2, 3}),
+        (("tagged", ["old"]), set()),
+        (("untagged", ["sale"]), {0, 2}),
+        (("untagged", ["new", "sale", "rare"]), {0}),
+        (("all", [("tagged", ["new"]), ("tagged", ["rare"]), ("untagged", ["sale"])]), {2}),
+    ]
+    for where, ids in wanted:
+        assert where in FILTERS
+        assert {i for i, point in enumerate(fields) if matches(point, where)} == ids
+
+
 def test_price_and_combined_filters():
     points = [("red", 0), ("red", 10), ("blue", 7), ("green", None), ("green", 20)]
     fields = [{"color": color, "price": price} for color, price in points]

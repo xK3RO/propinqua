@@ -63,6 +63,10 @@ def matches(fields, where):
         return all(matches(fields, part) for part in wanted)
     if kind == "either":
         return any(matches(fields, part) for part in wanted)
+    if kind == "tagged":
+        return any(tag in wanted for tag in fields["tags"])
+    if kind == "untagged":
+        return not any(tag in wanted for tag in fields["tags"])
     if kind == "price":
         price = fields["price"]
         # a point without a price is never in a range

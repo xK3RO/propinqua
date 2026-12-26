@@ -20,6 +20,13 @@ FILTERS = [
     ("price", {"lt": 0}),
     ("price", {"gte": 7, "lte": 7}),
     ("price", {"gt": 7, "lt": 8}),  # no whole number fits
+    ("tagged", ["sale"]),
+    ("tagged", ["new", "rare"]),
+    ("tagged", ["old"]),  # no point has this tag
+    ("untagged", ["sale"]),
+    ("untagged", ["new", "sale", "rare"]),
+    ("all", [("tagged", ["new"]), ("tagged", ["rare"]), ("untagged", ["sale"])]),
+    ("either", [("untagged", ["new", "sale"]), ("price", {"gt": 15})]),
     ("all", [("is", ["red"]), ("price", {"gte": 10})]),
     ("all", [("not", ["red"]), ("price", {"gt": -5, "lt": 5})]),
     ("either", [("is", ["blue"]), ("price", {"lt": 0})]),

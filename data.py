@@ -1,6 +1,7 @@
 import numpy as np
 
 COLORS = ["red", "green", "blue"]
+TAGS = ["new", "sale", "rare"]
 SHAPES = ["plain", "copies", "ties", "sparse", "mixed", "huge", "tiny"]
 
 
@@ -14,14 +15,27 @@ def make_data(seed, shape="plain", count=1000, dim=16):
     colors = rng.choice(COLORS, size=count).tolist()
     query = rng.normal(size=dim)
     rows = reshape(rng, shape, np.vstack([vectors, query])).astype(np.float32)
-    # a separate generator, so adding prices left the vectors as they were
+    # a separate generator, so adding prices and tags left the vectors as they were
     prices = np.random.default_rng([seed, 4])
-    fields = [{"color": color, "price": random_price(prices)} for color in colors]
+    tags = np.random.default_rng([seed, 6])
+    fields = [
+        {"color": color, "price": random_price(prices), "tags": random_tags(tags)}
+        for color in colors
+    ]
     return rows[:-1], fields, rows[-1]
 
 
 def random_fields(rng):
-    return {"color": str(rng.choice(COLORS)), "price": random_price(rng)}
+    return {
+        "color": str(rng.choice(COLORS)),
+        "price": random_price(rng),
+        "tags": random_tags(rng),
+    }
+
+
+def random_tags(rng):
+    """From none to all of the tags, in any order."""
+    return [str(tag) for tag in rng.permutation(TAGS)[: rng.integers(len(TAGS) + 1)]]
 
 
 def random_price(rng):

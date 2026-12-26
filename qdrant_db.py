@@ -29,6 +29,7 @@ DISTANCES = {
 FIELD_TYPES = {
     "color": models.PayloadSchemaType.KEYWORD,
     "price": models.PayloadSchemaType.INTEGER,
+    "tags": models.PayloadSchemaType.KEYWORD,
 }
 
 
@@ -43,6 +44,10 @@ def make_filter(where):
     if kind == "price":
         rule = models.FieldCondition(key="price", range=models.Range(**wanted))
         return models.Filter(must=[rule])
+    if kind in ("tagged", "untagged"):
+        # on a list, this matches if any item does
+        rule = models.FieldCondition(key="tags", match=models.MatchAny(any=wanted))
+        return models.Filter(**{"must" if kind == "tagged" else "must_not": [rule]})
     if kind == "is":
         rule = models.FieldCondition(key="color", match=models.MatchValue(value=wanted[0]))
         return models.Filter(must=[rule])
