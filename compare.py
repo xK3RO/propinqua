@@ -43,12 +43,15 @@ def find_problems(actual, truth, limit, offset=0):
     return problems
 
 
-def check_seed(db, seed):
-    """Build the data for one seed, search it, and return any problems."""
+def check_seed(db, seed, formula=None):
+    """Build the data for one seed, search it, and return any problems.
+
+    formula replaces the case's distance when working out the right answer.
+    """
     case = make_case(seed)
     vectors, fields, query = make_data(seed, case.shape)
     db.load(vectors, fields, case.distance)
-    truth = brute_force(vectors, fields, query, case.where, case.distance)
+    truth = brute_force(vectors, fields, query, case.where, formula or case.distance)
     actual = db.search(query, case.where, case.limit, case.offset)
     return actual, truth, find_problems(actual, truth, case.limit, case.offset)
 
@@ -65,5 +68,6 @@ if __name__ == "__main__":
         print(f"{rank:>4}  {i:>4} {score:>13.6g}    {answer.id:>4} {answer.score:>13.6g}")
     for problem in problems:
         print("PROBLEM:", problem)
-    print(f"seed {seed}:", "MISMATCH" if problems else "MATCH", known_bug(db, make_case(seed)))
+    link = problems and known_bug(db, make_case(seed), lambda rule: check_seed(db, seed, rule)[2])
+    print(f"seed {seed}:", "MISMATCH" if problems else "MATCH", link or "")
     sys.exit(1 if problems else 0)

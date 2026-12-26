@@ -30,5 +30,6 @@ pgvector 1.0.0 gives 1 and 0.7071 for the same vectors.
 `sweep.py` reported seed 3, which uses very short vectors with cosine distance.
 `shrink.py 3` cut it from 1,000 points to one point with one number.
 
-Until it's fixed, `sweep.py`, `churn.py` and `approx.py` list this case as a known
-bug and don't count it as a new one.
+Until it's fixed, `sweep.py`, `churn.py` and `approx.py` repeat a failed cosine
+check with this bug built into the right answer. If everything then matches, the
+seed is shown as a known bug. If not, it counts as a new mismatch.

@@ -6,16 +6,20 @@ from qdrant_db import QdrantDB
 DATABASES = {"qdrant": QdrantDB, "pgvector": PgvectorDB}
 
 
-def known_bug(db, case):
-    """Return the link to a reported bug that explains wrong answers in this case."""
-    return db.known_bugs.get((case.shape, case.distance), "")
+def known_bug(db, case, recheck):
+    """Return the link to a reported bug, if it explains everything that went wrong.
+
+    recheck(formula) repeats the check with the right answers worked out by that formula.
+    """
+    link, formula = db.known_bugs.get(case.distance, ("", None))
+    return link if formula and not recheck(formula) else ""
 
 
-def report(db, seed, case, problems):
+def report(db, seed, case, problems, recheck):
     """Print what went wrong. Return True only if it isn't a known bug."""
     if not problems:
         return False
-    link = known_bug(db, case)
+    link = known_bug(db, case, recheck)
     print(f"seed {seed}: {'known bug, ' + link if link else 'MISMATCH'}, {case}")
     if not link:
         for problem in problems[:5]:

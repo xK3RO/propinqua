@@ -37,26 +37,26 @@ def check_points(db, vectors, fields, distance):
     return problems
 
 
-def check_round(db, step, vectors, fields, query, distance):
+def check_round(db, step, vectors, fields, query, distance, formula):
     """Make one batch of changes, then search and compare."""
     for change in make_changes(step, vectors, fields):
         apply_locally(change, vectors, fields)
         db.apply(change)
     case = make_case(step)
-    truth = brute_force(vectors, fields, query, case.where, distance)
+    truth = brute_force(vectors, fields, query, case.where, formula or distance)
     actual = db.search(query, case.where, case.limit, case.offset)
     problems = find_problems(actual, truth, case.limit, case.offset)
     return problems + check_points(db, vectors, fields, distance)
 
 
-def check_seed(db, seed):
+def check_seed(db, seed, formula=None):
     case = make_case(seed)
     vectors, fields, query = make_data(seed, case.shape)
     db.load(vectors, fields, case.distance)
     problems = []
     for number in range(ROUNDS):
         step = seed * ROUNDS + number  # a different seed for every round
-        for problem in check_round(db, step, vectors, fields, query, case.distance):
+        for problem in check_round(db, step, vectors, fields, query, case.distance, formula):
             problems.append(f"round {number}: {problem}")
     return problems
 
@@ -67,6 +67,8 @@ if __name__ == "__main__":
     for seed in range(count):
         problems = check_seed(db, seed)
         matched += not problems
-        failed += report(db, seed, make_case(seed), problems)
+        failed += report(
+            db, seed, make_case(seed), problems, lambda rule: check_seed(db, seed, rule)
+        )
     print(f"{matched} of {count} seeds matched after changes, {failed} new mismatches")
     sys.exit(1 if failed else 0)

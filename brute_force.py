@@ -25,6 +25,17 @@ def cosine(vectors, query):
     return (vectors * query).sum(axis=1) / lengths, np.full(len(vectors), ROUNDING)
 
 
+def short_cosine(vectors, query):
+    """Cosine with the bug in findings/0001: very short vectors are not scaled to length 1."""
+    scaled = [scale_unless_short(row) for row in [*vectors, query]]
+    return np.array(scaled[:-1]) @ scaled[-1], np.full(len(vectors), ROUNDING)
+
+
+def scale_unless_short(row):
+    squares = row @ row
+    return row if squares < np.finfo(np.float32).eps else row / np.sqrt(squares)
+
+
 def euclid(vectors, query):
     distances = np.linalg.norm(vectors - query, axis=1)
     return -distances, distances * ROUNDING
@@ -37,6 +48,8 @@ def manhattan(vectors, query):
 
 # Each returns (scores, slacks). A higher score is always better, so distances are negative.
 DISTANCES = {"dot": dot, "cosine": cosine, "euclid": euclid, "manhattan": manhattan}
+# Wrong formulas that explain reported bugs. No case asks for these.
+BUGGY = {"short_cosine": short_cosine}
 
 
 def matches(fields, where):
@@ -60,7 +73,7 @@ def matches(fields, where):
 def brute_force(vectors, fields, query, where, distance):
     """Return every matching point as an Answer, best first."""
     # 64-bit floats, so this side is more accurate than the database
-    scores, slacks = DISTANCES[distance](vectors.astype(float), query.astype(float))
+    scores, slacks = (DISTANCES | BUGGY)[distance](vectors.astype(float), query.astype(float))
     answers = [
         Answer(i, float(scores[i]), float(slacks[i]))
         for i in range(len(vectors))

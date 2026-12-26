@@ -52,8 +52,8 @@ def make_filter(where):
 
 class QdrantDB:
     compressions = list(COMPRESSIONS)
-    # (shape, distance): report. See findings/ for details.
-    known_bugs = {("tiny", "cosine"): "https://github.com/qdrant/qdrant/issues/10465"}
+    # distance: (report, the wrong formula Qdrant uses). See findings/ for details.
+    known_bugs = {"cosine": ("https://github.com/qdrant/qdrant/issues/10465", "short_cosine")}
 
     def __init__(self):
         # By default the client opens a new connection for every local request.

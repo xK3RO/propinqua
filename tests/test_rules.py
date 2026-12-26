@@ -9,6 +9,7 @@ from brute_force import DISTANCES, brute_force, matches
 from cases import FILTERS, make_case
 from compare import broken_rules, find_problems
 from data import SHAPES, make_data
+from databases import known_bug
 
 VECTORS, FIELDS, QUERY = make_data(0)
 TRUTH = brute_force(VECTORS, FIELDS, QUERY, ("is", ["red"]), "dot")
@@ -109,6 +110,25 @@ def test_distances_by_hand():
     query = np.array([0, 4], dtype=np.float32)
     scores = {name: brute_force(vectors, ["red"], query, None, name)[0].score for name in DISTANCES}
     assert scores == {"dot": 16, "cosine": 0.8, "euclid": -3, "manhattan": -3}
+
+
+def test_known_bug_only_explains_short_vectors():
+    query = np.array([1, 0], dtype=np.float32)
+    short = brute_force(np.array([[1e-4, 0]], dtype=np.float32), [{}], query, None, "short_cosine")
+    assert short[0].score == pytest.approx(1e-4)
+    for name in ("cosine", "short_cosine"):
+        longer = brute_force(np.array([[1e-3, 0]], dtype=np.float32), [{}], query, None, name)
+        assert longer[0].score == pytest.approx(1)
+
+
+def test_other_problems_are_not_called_known():
+    class DB:
+        known_bugs = {"cosine": ("link", "short_cosine")}
+
+    case = make_case(0)._replace(distance="cosine")
+    assert known_bug(DB, case, lambda formula: []) == "link"
+    assert known_bug(DB, case, lambda formula: ["still wrong"]) == ""
+    assert known_bug(DB, case._replace(distance="dot"), lambda formula: []) == ""
 
 
 @pytest.mark.parametrize("shape", SHAPES)

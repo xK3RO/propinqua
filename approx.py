@@ -20,14 +20,14 @@ def count_hits(actual, best):
     return sum(score >= worst.score - 2 * worst.slack for _, score in actual)
 
 
-def check_searches(db, rng, vectors, fields, case):
+def check_searches(db, rng, vectors, fields, case, formula):
     """Run random approximate searches. Return problems, hits and possible hits."""
     problems, hits, possible = [], 0, 0
     queries = reshape(rng, case.shape, rng.normal(size=(SEARCHES, vectors.shape[1])))
     for query in queries.astype(np.float32):
         where, limit = pick(rng, FILTERS), pick(rng, [1, 10, 50])
         ef = pick(rng, [1, 16, 128])  # higher ef searches more of the graph
-        truth = brute_force(vectors, fields, query, where, case.distance)
+        truth = brute_force(vectors, fields, query, where, formula or case.distance)
         actual = db.search(query, where, limit, exact=False, ef=ef)
         hits += count_hits(actual, truth[:limit])
         possible += len(truth[:limit])
@@ -39,17 +39,17 @@ def check_searches(db, rng, vectors, fields, case):
     return problems, hits, possible
 
 
-def check_seed(db, seed, compression="none"):
+def check_seed(db, seed, compression="none", formula=None):
     """Search a fresh index, then change 200 points and search again."""
     rng = np.random.default_rng([seed, 3])
     case = make_case(seed)
     vectors, fields, _ = make_data(seed, case.shape)
     db.load_indexed(vectors, fields, case.distance, compression)
-    before = check_searches(db, rng, vectors, fields, case)
+    before = check_searches(db, rng, vectors, fields, case, formula)
     for change in make_changes(seed, vectors, fields, count=200):
         apply_locally(change, vectors, fields)
         db.apply(change)
-    after = check_searches(db, rng, vectors, fields, case)
+    after = check_searches(db, rng, vectors, fields, case, formula)
     return before[0] + after[0], before[1] + after[1], before[2] + after[2]
 
 
@@ -61,7 +61,13 @@ def check_compression(db, compression, count):
         total_hits += hits
         total_possible += possible
         passed += not problems
-        failed += report(db, seed, make_case(seed), problems)
+        failed += report(
+            db,
+            seed,
+            make_case(seed),
+            problems,
+            lambda rule: check_seed(db, seed, compression, rule)[0],
+        )
     # missing some of the best results is allowed here, so recall is only information
     recall = f"recall {total_hits / total_possible:.1%}"
     print(f"{compression}: {passed} of {count} seeds passed, {failed} new problems, {recall}")
