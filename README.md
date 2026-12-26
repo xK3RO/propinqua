@@ -27,8 +27,9 @@ Each seed picks a mix of:
   full of ties, mostly zeros, very different in length, huge or tiny
 - **distance:** dot product, cosine, Euclidean or Manhattan
 - **filter:** none, one color, any of several colors, not certain colors, a price
-  range, any of several tags, none of several tags, or a mix of these joined with
-  "and" or "or". Some points have no price or no tags.
+  range, a time range, any of several tags, none of several tags, or a mix of these
+  joined with "and" or "or". Some points have no price, time or tags. The times are
+  in different time zones, and often a microsecond away from a full hour.
 - **limit:** from 1 to all 1,000
 - **offset:** how many of the best results to skip, from 0 to 100
 
@@ -53,7 +54,7 @@ so a deleted point that is still there, or an update that got lost, is reported.
 right answer is worked out from the rounded numbers, since those are what is stored.
 Huge and tiny vectors are left out, because 16 bits can't hold them.
 
-Not tested yet: filters on text or dates, and the estimated scores Qdrant
+Not tested yet: filters on words in a text, and the estimated scores Qdrant
 gives when it searches compressed vectors without rescoring.
 
 ## Run it
@@ -98,7 +99,7 @@ every push.
 
 ## How it fits together
 
-- `data.py` makes the vectors, colors, prices, tags and query from a seed
+- `data.py` makes the vectors, colors, prices, tags, times and query from a seed
 - `cases.py` picks the filter, limit, offset and vector size from a seed
 - `changes.py` plans deletes and updates from a seed
 - `brute_force.py` works out the right answer without a database

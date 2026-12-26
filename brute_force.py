@@ -67,10 +67,10 @@ def matches(fields, where):
         return any(tag in wanted for tag in fields["tags"])
     if kind == "untagged":
         return not any(tag in wanted for tag in fields["tags"])
-    if kind == "price":
-        price = fields["price"]
-        # a point without a price is never in a range
-        return price is not None and all(COMPARE[op](price, wanted[op]) for op in wanted)
+    if kind in ("price", "added"):
+        value = fields[kind]
+        # a point without a price or a time is never in a range
+        return value is not None and all(COMPARE[op](value, wanted[op]) for op in wanted)
     return fields["color"] not in wanted if kind == "not" else fields["color"] in wanted
 
 

@@ -1,6 +1,7 @@
 """Plant wrong answers and make sure the rules notice. No database needed."""
 
 import math
+from datetime import timedelta, timezone
 
 import numpy as np
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from brute_force import DISTANCES, brute_force, matches
 from cases import FILTERS, make_case
 from compare import broken_rules, find_problems
-from data import SHAPES, make_data
+from data import NEW_YEAR, SHAPES, make_data
 from databases import known_bug
 
 VECTORS, FIELDS, QUERY = make_data(0)
@@ -103,6 +104,21 @@ def test_tag_filters():
     for where, ids in wanted:
         assert where in FILTERS
         assert {i for i, point in enumerate(fields) if matches(point, where)} == ids
+
+
+def test_time_filters():
+    hour, tick = timedelta(hours=1), timedelta(microseconds=1)
+    abroad = NEW_YEAR.astimezone(timezone(5.5 * hour))
+    times = [NEW_YEAR, NEW_YEAR - tick, NEW_YEAR + tick, abroad, None]
+    fields = [{"added": time} for time in times]
+    wanted = [
+        ({"gte": NEW_YEAR}, {0, 2, 3}),
+        ({"gt": NEW_YEAR}, {2}),
+        ({"lt": abroad}, {1}),
+        ({"gt": NEW_YEAR - hour, "lte": NEW_YEAR}, {0, 1, 3}),
+    ]
+    for where, ids in wanted:
+        assert {i for i, point in enumerate(fields) if matches(point, ("added", where))} == ids
 
 
 def test_price_and_combined_filters():

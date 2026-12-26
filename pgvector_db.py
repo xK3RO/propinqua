@@ -21,9 +21,9 @@ def make_filter(where, values):
     if kind in ("all", "either"):
         parts = [make_filter(part, values) for part in wanted]
         return "(" + (" AND " if kind == "all" else " OR ").join(parts) + ")"
-    if kind == "price":
+    if kind in ("price", "added"):
         values += wanted.values()
-        return " AND ".join(f"price {SIGNS[op]} %s" for op in wanted)
+        return " AND ".join(f"{kind} {SIGNS[op]} %s" for op in wanted)
     if kind in ("tagged", "untagged"):
         values.append(wanted)
         return "tags && %s" if kind == "tagged" else "NOT tags && %s"
@@ -39,7 +39,7 @@ def as_text(vector):
 
 
 def as_columns(fields):
-    return fields["color"], fields["price"], fields["tags"]
+    return fields["color"], fields["price"], fields["tags"], fields["added"]
 
 
 class PgvectorDB:
@@ -60,14 +60,14 @@ class PgvectorDB:
         run("DROP TABLE IF EXISTS items")
         run(
             "CREATE TABLE items (id int PRIMARY KEY, color text, price int, tags text[], "
-            f"embedding {self.vector_type}({vectors.shape[1]}))"
+            f"added timestamptz, embedding {self.vector_type}({vectors.shape[1]}))"
         )
         rows = [
             (i, *as_columns(fields[i]), as_text(vectors[i]))
             for i in range(len(vectors))
         ]
         with self.connection.cursor() as cursor:
-            cursor.executemany("INSERT INTO items VALUES (%s, %s, %s, %s, %s)", rows)
+            cursor.executemany("INSERT INTO items VALUES (%s, %s, %s, %s, %s, %s)", rows)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
         self.load(vectors, fields, distance)
@@ -98,25 +98,27 @@ class PgvectorDB:
             run("DELETE FROM items WHERE id = %s", (point_id,))
         elif kind == "edit":
             run(
-                "UPDATE items SET color = %s, price = %s, tags = %s WHERE id = %s",
+                "UPDATE items SET color = %s, price = %s, tags = %s, added = %s WHERE id = %s",
                 (*as_columns(fields), point_id),
             )
         else:
             run(
-                "INSERT INTO items VALUES (%s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE "
+                "INSERT INTO items VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE "
                 "SET color = EXCLUDED.color, price = EXCLUDED.price, tags = EXCLUDED.tags, "
-                "embedding = EXCLUDED.embedding",
+                "added = EXCLUDED.added, embedding = EXCLUDED.embedding",
                 (point_id, *as_columns(fields), as_text(vector)),
             )
 
     def read_points(self, count):
         """Return {id: (fields, vector)} for every stored id below count."""
         rows = self.connection.execute(
-            "SELECT id, color, price, tags, embedding::text FROM items WHERE id < %s", (count,)
+            "SELECT id, color, price, tags, added, embedding::text FROM items WHERE id < %s",
+            (count,),
         )
+        names = ["color", "price", "tags", "added"]
         return {
-            i: ({"color": color, "price": price, "tags": tags}, np.array(json.loads(vector), dtype=np.float32))
-            for i, color, price, tags, vector in rows
+            i: (dict(zip(names, fields)), np.array(json.loads(vector), dtype=np.float32))
+            for i, *fields, vector in rows
         }
 
     def _search_sql(self, query, where, limit, offset=0):

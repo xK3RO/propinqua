@@ -1,7 +1,12 @@
+from datetime import datetime, timedelta, timezone
+
 import numpy as np
 
 COLORS = ["red", "green", "blue"]
 TAGS = ["new", "sale", "rare"]
+NEW_YEAR = datetime(2026, 1, 1, tzinfo=timezone.utc)
+# hours ahead of UTC. The same moment can be written in any of them.
+TIME_ZONES = [0, -7, 5.5]
 SHAPES = ["plain", "copies", "ties", "sparse", "mixed", "huge", "tiny"]
 
 
@@ -15,11 +20,17 @@ def make_data(seed, shape="plain", count=1000, dim=16):
     colors = rng.choice(COLORS, size=count).tolist()
     query = rng.normal(size=dim)
     rows = reshape(rng, shape, np.vstack([vectors, query])).astype(np.float32)
-    # a separate generator, so adding prices and tags left the vectors as they were
+    # a separate generator, so adding other fields left the vectors as they were
     prices = np.random.default_rng([seed, 4])
     tags = np.random.default_rng([seed, 6])
+    times = np.random.default_rng([seed, 7])
     fields = [
-        {"color": color, "price": random_price(prices), "tags": random_tags(tags)}
+        {
+            "color": color,
+            "price": random_price(prices),
+            "tags": random_tags(tags),
+            "added": random_time(times),
+        }
         for color in colors
     ]
     return rows[:-1], fields, rows[-1]
@@ -30,12 +41,22 @@ def random_fields(rng):
         "color": str(rng.choice(COLORS)),
         "price": random_price(rng),
         "tags": random_tags(rng),
+        "added": random_time(rng),
     }
 
 
 def random_tags(rng):
     """From none to all of the tags, in any order."""
     return [str(tag) for tag in rng.permutation(TAGS)[: rng.integers(len(TAGS) + 1)]]
+
+
+def random_time(rng):
+    """A moment within two days of New Year, often just before or after a full hour."""
+    if rng.random() < 0.1:
+        return None
+    hours, microseconds = int(rng.integers(-48, 49)), int(rng.integers(-1, 2))
+    zone = timezone(timedelta(hours=float(rng.choice(TIME_ZONES))))
+    return (NEW_YEAR + timedelta(hours=hours, microseconds=microseconds)).astimezone(zone)
 
 
 def random_price(rng):

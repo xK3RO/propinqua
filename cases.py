@@ -1,9 +1,12 @@
+from datetime import timedelta, timezone
 from typing import NamedTuple
 
 import numpy as np
 
 from brute_force import DISTANCES
-from data import SHAPES
+from data import NEW_YEAR, SHAPES
+
+DAY = timedelta(days=1)
 
 # None means no filter. No point is purple, so that search should come back empty.
 FILTERS = [
@@ -20,6 +23,11 @@ FILTERS = [
     ("price", {"lt": 0}),
     ("price", {"gte": 7, "lte": 7}),
     ("price", {"gt": 7, "lt": 8}),  # no whole number fits
+    ("added", {"gte": NEW_YEAR}),
+    ("added", {"gt": NEW_YEAR - DAY, "lte": NEW_YEAR}),
+    # the same moment as New Year in UTC, written in another time zone
+    ("added", {"lt": NEW_YEAR.astimezone(timezone(-5 * DAY / 24))}),
+    ("added", {"gt": NEW_YEAR + 9 * DAY}),
     ("tagged", ["sale"]),
     ("tagged", ["new", "rare"]),
     ("tagged", ["old"]),  # no point has this tag
@@ -31,6 +39,7 @@ FILTERS = [
     ("all", [("not", ["red"]), ("price", {"gt": -5, "lt": 5})]),
     ("either", [("is", ["blue"]), ("price", {"lt": 0})]),
     ("either", [("not", ["red", "blue"]), ("price", {"gt": 19})]),
+    ("either", [("added", {"lt": NEW_YEAR - DAY}), ("tagged", ["rare"])]),
     ("all", [("price", {"gte": 0}), ("either", [("is", ["red"]), ("price", {"lt": 5})])]),
 ]
 # 1000 is as many points as there are

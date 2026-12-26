@@ -1,4 +1,5 @@
 import time
+from datetime import datetime
 
 import httpx
 import numpy as np
@@ -30,6 +31,7 @@ FIELD_TYPES = {
     "color": models.PayloadSchemaType.KEYWORD,
     "price": models.PayloadSchemaType.INTEGER,
     "tags": models.PayloadSchemaType.KEYWORD,
+    "added": models.PayloadSchemaType.DATETIME,
 }
 
 
@@ -44,6 +46,9 @@ def make_filter(where):
     if kind == "price":
         rule = models.FieldCondition(key="price", range=models.Range(**wanted))
         return models.Filter(must=[rule])
+    if kind == "added":
+        rule = models.FieldCondition(key="added", range=models.DatetimeRange(**wanted))
+        return models.Filter(must=[rule])
     if kind in ("tagged", "untagged"):
         # on a list, this matches if any item does
         rule = models.FieldCondition(key="tags", match=models.MatchAny(any=wanted))
@@ -53,6 +58,19 @@ def make_filter(where):
         return models.Filter(must=[rule])
     rule = models.FieldCondition(key="color", match=models.MatchAny(any=wanted))
     return models.Filter(must_not=[rule]) if kind == "not" else models.Filter(must=[rule])
+
+
+
+def as_payload(fields):
+    """Qdrant stores JSON, so a time has to be text."""
+    added = fields["added"]
+    return {**fields, "added": added and added.isoformat()}
+
+
+def as_fields(payload):
+    # setting a field to null removes it, so fill missing fields back in as None
+    fields = {name: payload.get(name) for name in FIELD_TYPES}
+    return {**fields, "added": fields["added"] and datetime.fromisoformat(fields["added"])}
 
 
 class QdrantDB:
@@ -129,9 +147,9 @@ class QdrantDB:
         if kind == "delete":
             self.client.delete(COLLECTION, points_selector=[point_id], wait=True)
         elif kind == "edit":
-            self.client.set_payload(COLLECTION, payload=fields, points=[point_id], wait=True)
+            self.client.set_payload(COLLECTION, payload=as_payload(fields), points=[point_id], wait=True)
         else:
-            point = models.PointStruct(id=point_id, vector=vector.tolist(), payload=fields)
+            point = models.PointStruct(id=point_id, vector=vector.tolist(), payload=as_payload(fields))
             self.client.upsert(COLLECTION, points=[point], wait=True)
 
     def read_points(self, count):
@@ -139,9 +157,8 @@ class QdrantDB:
         points = self.client.retrieve(
             COLLECTION, ids=list(range(count)), with_payload=True, with_vectors=True
         )
-        # setting a field to null removes it, so fill missing fields back in as None
         return {
-            point.id: ({name: point.payload.get(name) for name in FIELD_TYPES}, np.array(point.vector, dtype=np.float32))
+            point.id: (as_fields(point.payload), np.array(point.vector, dtype=np.float32))
             for point in points
         }
 
@@ -162,7 +179,7 @@ class QdrantDB:
 
     def _insert(self, vectors, fields):
         points = [
-            models.PointStruct(id=i, vector=vectors[i].tolist(), payload=fields[i])
+            models.PointStruct(id=i, vector=vectors[i].tolist(), payload=as_payload(fields[i]))
             for i in range(len(vectors))
         ]
         self.client.upsert(collection_name=COLLECTION, points=points, wait=True)
