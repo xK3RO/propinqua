@@ -43,7 +43,7 @@ def check_seed(db, seed, compression="none", formula=None):
     """Search a fresh index, then change 200 points and search again."""
     rng = np.random.default_rng([seed, 3])
     case = make_case(seed)
-    vectors, fields, _ = make_data(seed, case.shape)
+    vectors, fields, _ = make_data(seed, case.shape, dim=case.dim)
     db.load_indexed(vectors, fields, case.distance, compression)
     before = check_searches(db, rng, vectors, fields, case, formula)
     for change in make_changes(seed, vectors, fields, count=200):

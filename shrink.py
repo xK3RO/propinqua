@@ -85,7 +85,7 @@ def shrink(db, search):
 if __name__ == "__main__":
     seed, db = read_command(0)
     case = make_case(seed)
-    vectors, fields, query = make_data(seed, case.shape)
+    vectors, fields, query = make_data(seed, case.shape, dim=case.dim)
     search = Search(
         vectors, fields, query, case.where, case.limit, case.offset, case.distance
     )

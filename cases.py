@@ -30,6 +30,8 @@ FILTERS = [
 LIMITS = [1, 2, 10, 100, 1000]
 # how many of the best results to skip, like asking for page 2
 OFFSETS = [0, 0, 1, 10, 100]
+# numbers per vector. Databases use different code for short vectors, long ones and leftovers.
+DIMS = [2, 7, 16, 33, 64, 131]
 
 
 class Case(NamedTuple):
@@ -38,6 +40,7 @@ class Case(NamedTuple):
     where: tuple | None
     limit: int
     offset: int
+    dim: int
 
 
 def pick(rng, options):
@@ -54,4 +57,5 @@ def make_case(seed):
         pick(rng, FILTERS),
         pick(rng, LIMITS),
         pick(rng, OFFSETS),
+        pick(rng, DIMS),
     )

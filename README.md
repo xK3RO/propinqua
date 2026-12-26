@@ -21,6 +21,7 @@ people had already reported. See [findings](findings/0001-short-cosine.md).
 
 Each seed picks a mix of:
 
+- **size:** vectors of 2 to 131 numbers
 - **data:** 1,000 vectors that are plain random numbers, copies of each other,
   full of ties, mostly zeros, very different in length, huge or tiny
 - **distance:** dot product, cosine, Euclidean or Manhattan
@@ -90,7 +91,7 @@ every push.
 ## How it fits together
 
 - `data.py` makes the vectors, colors, prices and query from a seed
-- `cases.py` picks the filter, limit and offset from a seed
+- `cases.py` picks the filter, limit, offset and vector size from a seed
 - `changes.py` plans deletes and updates from a seed
 - `brute_force.py` works out the right answer without a database
 - `shrink.py` keeps trying simpler versions of a search that still go wrong

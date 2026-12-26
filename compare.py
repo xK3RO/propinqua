@@ -49,7 +49,7 @@ def check_seed(db, seed, formula=None):
     formula replaces the case's distance when working out the right answer.
     """
     case = make_case(seed)
-    vectors, fields, query = make_data(seed, case.shape)
+    vectors, fields, query = make_data(seed, case.shape, dim=case.dim)
     db.load(vectors, fields, case.distance)
     truth = brute_force(vectors, fields, query, case.where, formula or case.distance)
     actual = db.search(query, case.where, case.limit, case.offset)

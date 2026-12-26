@@ -51,7 +51,7 @@ def check_round(db, step, vectors, fields, query, distance, formula):
 
 def check_seed(db, seed, formula=None):
     case = make_case(seed)
-    vectors, fields, query = make_data(seed, case.shape)
+    vectors, fields, query = make_data(seed, case.shape, dim=case.dim)
     db.load(vectors, fields, case.distance)
     problems = []
     for number in range(ROUNDS):
