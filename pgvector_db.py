@@ -12,6 +12,7 @@ DISTANCES = {
     "euclid": ("<->", "vector_l2_ops", lambda d: -d),
     "manhattan": ("<+>", "vector_l1_ops", lambda d: -d),
 }
+VECTOR_TYPES = {"full": "vector", "half": "halfvec", "sparse": "sparsevec"}
 SIGNS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
 
@@ -38,12 +39,20 @@ def as_text(vector):
     return json.dumps(vector.tolist())
 
 
+def as_sparse_text(vector):
+    """Write only the numbers that aren't zero, like {1:0.5,7:2}/16. Places count from 1."""
+    filled = ",".join(f"{i + 1}:{vector[i]}" for i in vector.nonzero()[0])
+    return f"{{{filled}}}/{len(vector)}"
+
+
 def as_columns(fields):
     return fields["color"], fields["price"], fields["tags"], fields["added"]
 
 
 class PgvectorDB:
     compressions = ["none"]
+    sparse_distances = list(DISTANCES)
+    sparse_needs_overlap = False
     known_bugs = {}
 
     def __init__(self):
@@ -52,9 +61,10 @@ class PgvectorDB:
         self.connection = psycopg.connect(ADDRESS, autocommit=True, prepare_threshold=None)
         self.connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
-    def load(self, vectors, fields, distance, half=False):
-        """half stores each number in 16 bits instead of 32."""
-        self.vector_type = "halfvec" if half else "vector"
+    def load(self, vectors, fields, distance, storage="full"):
+        """half stores each number in 16 bits, and sparse stores only the ones that aren't 0."""
+        self.vector_type = VECTOR_TYPES[storage]
+        self.as_text = as_sparse_text if storage == "sparse" else as_text
         self.operator, self.index_type, self.to_score = DISTANCES[distance]
         run = self.connection.execute
         run("DROP TABLE IF EXISTS items")
@@ -63,7 +73,7 @@ class PgvectorDB:
             f"added timestamptz, embedding {self.vector_type}({vectors.shape[1]}))"
         )
         rows = [
-            (i, *as_columns(fields[i]), as_text(vectors[i]))
+            (i, *as_columns(fields[i]), self.as_text(vectors[i]))
             for i in range(len(vectors))
         ]
         with self.connection.cursor() as cursor:
@@ -106,7 +116,7 @@ class PgvectorDB:
                 "INSERT INTO items VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE "
                 "SET color = EXCLUDED.color, price = EXCLUDED.price, tags = EXCLUDED.tags, "
                 "added = EXCLUDED.added, embedding = EXCLUDED.embedding",
-                (point_id, *as_columns(fields), as_text(vector)),
+                (point_id, *as_columns(fields), self.as_text(vector)),
             )
 
     def read_points(self, count):
@@ -134,7 +144,7 @@ class PgvectorDB:
         return self.connection.execute(f"SELECT count(*) FROM items {rule}", values).fetchone()[0]
 
     def _search_sql(self, query, where, limit, offset=0):
-        values = [as_text(query)]
+        values = [self.as_text(query)]
         rule = "WHERE " + make_filter(where, values) if where else ""
         sql = (
             f"SELECT id, embedding {self.operator} %s::{self.vector_type} AS distance FROM items "

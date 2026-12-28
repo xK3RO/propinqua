@@ -6,6 +6,7 @@ import approx
 import batch
 import churn
 import pages
+import sparse
 from databases import DATABASES
 
 KINDS = ["delete", "edit", "replace"]
@@ -48,6 +49,12 @@ def test_churn_notices_lost_changes(db, monkeypatch, kind):
 def test_approx_notices_lost_changes(db, monkeypatch, kind):
     monkeypatch.setattr(db, "apply", lose(db, kind))
     assert approx.check_seed(db, 0)[0]
+
+
+def test_sparse_notices_lost_changes(db, monkeypatch):
+    assert sparse.check_seed(db, 0) == []
+    monkeypatch.setattr(db, "apply", lose(db, "replace"))
+    assert sparse.check_seed(db, 0)
 
 
 def test_pages_notice_a_skipped_point(db, monkeypatch):

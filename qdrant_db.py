@@ -27,6 +27,10 @@ DISTANCES = {
     "manhattan": models.Distance.MANHATTAN,
 }
 
+# A sparse vector has to have a name. Its only distance is the dot product.
+SPARSE_NAME = "sparse"
+SPARSE = {"vectors_config": {}, "sparse_vectors_config": {SPARSE_NAME: models.SparseVectorParams()}}
+
 FIELD_TYPES = {
     "color": models.PayloadSchemaType.KEYWORD,
     "price": models.PayloadSchemaType.INTEGER,
@@ -60,6 +64,11 @@ def make_filter(where):
     return models.Filter(must_not=[rule]) if kind == "not" else models.Filter(must=[rule])
 
 
+def as_sparse(vector):
+    """Keep only the numbers that aren't zero, and where they were."""
+    places = vector.nonzero()[0]
+    return models.SparseVector(indices=places.tolist(), values=vector[places].tolist())
+
 
 def as_payload(fields):
     """Qdrant stores JSON, so a time has to be text."""
@@ -75,6 +84,8 @@ def as_fields(payload):
 
 class QdrantDB:
     compressions = list(COMPRESSIONS)
+    sparse_distances = ["dot"]
+    sparse_needs_overlap = True
     # distance: (report, the wrong formula Qdrant uses). See findings/ for details.
     known_bugs = {"cosine": ("https://github.com/qdrant/qdrant/issues/10465", "short_cosine")}
 
@@ -84,9 +95,9 @@ class QdrantDB:
         limits = httpx.Limits(max_keepalive_connections=5, keepalive_expiry=2)
         self.client = QdrantClient(url="http://localhost:6333", limits=limits)
 
-    def load(self, vectors, fields, distance, half=False):
-        """half stores each number in 16 bits instead of 32."""
-        self._create(vectors.shape[1], distance, half)
+    def load(self, vectors, fields, distance, storage="full"):
+        """half stores each number in 16 bits, and sparse stores only the ones that aren't 0."""
+        self._create(vectors.shape[1], distance, storage)
         self._insert(vectors, fields)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
@@ -112,6 +123,7 @@ class QdrantDB:
         result = self.client.query_points(
             COLLECTION,
             query=request.query,
+            using=request.using,
             query_filter=request.filter,
             search_params=request.params,
             limit=limit,
@@ -126,7 +138,8 @@ class QdrantDB:
 
     def _request(self, query, where, limit, offset=0, exact=True, ef=None):
         return models.QueryRequest(
-            query=query.tolist(),
+            query=as_sparse(query) if self.sparse else query.tolist(),
+            using=SPARSE_NAME if self.sparse else None,
             filter=make_filter(where),
             params=models.SearchParams(
                 exact=exact,
@@ -137,6 +150,9 @@ class QdrantDB:
             limit=limit,
             offset=offset,
         )
+
+    def _stored(self, vector):
+        return {SPARSE_NAME: as_sparse(vector)} if self.sparse else vector.tolist()
 
     def _read(self, result):
         sign = -1 if self.distance in ("euclid", "manhattan") else 1
@@ -149,7 +165,7 @@ class QdrantDB:
         elif kind == "edit":
             self.client.set_payload(COLLECTION, payload=as_payload(fields), points=[point_id], wait=True)
         else:
-            point = models.PointStruct(id=point_id, vector=vector.tolist(), payload=as_payload(fields))
+            point = models.PointStruct(id=point_id, vector=self._stored(vector), payload=as_payload(fields))
             self.client.upsert(COLLECTION, points=[point], wait=True)
 
     def read_points(self, count):
@@ -177,24 +193,26 @@ class QdrantDB:
     def count(self, where):
         return self.client.count(COLLECTION, count_filter=make_filter(where), exact=True).count
 
-    def _create(self, dim, distance, half=False, **options):
+    def _create(self, dim, distance, storage="full", **options):
         self.distance = distance
+        self.sparse = storage == "sparse"
         # start empty so old points can't affect the run
         if self.client.collection_exists(COLLECTION):
             self.client.delete_collection(COLLECTION)
+        dense = models.VectorParams(
+            size=dim,
+            distance=DISTANCES[distance],
+            datatype=models.Datatype.FLOAT16 if storage == "half" else models.Datatype.FLOAT32,
+        )
         self.client.create_collection(
             collection_name=COLLECTION,
-            vectors_config=models.VectorParams(
-                size=dim,
-                distance=DISTANCES[distance],
-                datatype=models.Datatype.FLOAT16 if half else models.Datatype.FLOAT32,
-            ),
+            **(SPARSE if self.sparse else {"vectors_config": dense}),
             **options,
         )
 
     def _insert(self, vectors, fields):
         points = [
-            models.PointStruct(id=i, vector=vectors[i].tolist(), payload=as_payload(fields[i]))
+            models.PointStruct(id=i, vector=self._stored(vectors[i]), payload=as_payload(fields[i]))
             for i in range(len(vectors))
         ]
         self.client.upsert(collection_name=COLLECTION, points=points, wait=True)

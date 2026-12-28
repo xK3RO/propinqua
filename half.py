@@ -34,7 +34,7 @@ def check_seed(db, seed, formula=None):
     """Store 16-bit floats instead of 32-bit ones, and check 30 exact searches."""
     case = make_half_case(seed)
     vectors, fields, _ = make_data(seed, case.shape, dim=case.dim)
-    db.load(vectors, fields, case.distance, half=True)
+    db.load(vectors, fields, case.distance, storage="half")
     problems = []
     for query, where, limit, offset in make_searches(seed, case.shape, case.dim):
         truth = right_answer(vectors, fields, query, where, formula or case.distance)
