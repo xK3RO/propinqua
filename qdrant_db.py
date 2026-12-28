@@ -162,6 +162,21 @@ class QdrantDB:
             for point in points
         }
 
+    def read_page(self, where, size, after=None):
+        """Return up to size matching ids, in order, that come after the id in after."""
+        start = None if after is None else after + 1
+        points, _ = self.client.scroll(
+            COLLECTION,
+            scroll_filter=make_filter(where),
+            limit=size,
+            offset=start,
+            with_payload=False,
+        )
+        return [point.id for point in points]
+
+    def count(self, where):
+        return self.client.count(COLLECTION, count_filter=make_filter(where), exact=True).count
+
     def _create(self, dim, distance, half=False, **options):
         self.distance = distance
         # start empty so old points can't affect the run

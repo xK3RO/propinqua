@@ -39,5 +39,7 @@ jobs:
       - run: python half.py 20 pgvector
       - run: python churn.py 20 qdrant
       - run: python churn.py 20 pgvector
+      - run: python pages.py 20 qdrant
+      - run: python pages.py 20 pgvector
       - run: python approx.py 5 qdrant
       - run: python approx.py 5 pgvector

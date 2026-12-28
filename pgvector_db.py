@@ -121,6 +121,18 @@ class PgvectorDB:
             for i, *fields, vector in rows
         }
 
+    def read_page(self, where, size, after=None):
+        """Return up to size matching ids, in order, that come after the id in after."""
+        values = [-1 if after is None else after]
+        rule = "AND " + make_filter(where, values) if where else ""
+        sql = f"SELECT id FROM items WHERE id > %s {rule} ORDER BY id LIMIT %s"
+        return [row[0] for row in self.connection.execute(sql, [*values, size])]
+
+    def count(self, where):
+        values = []
+        rule = "WHERE " + make_filter(where, values) if where else ""
+        return self.connection.execute(f"SELECT count(*) FROM items {rule}", values).fetchone()[0]
+
     def _search_sql(self, query, where, limit, offset=0):
         values = [as_text(query)]
         rule = "WHERE " + make_filter(where, values) if where else ""

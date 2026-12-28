@@ -50,6 +50,11 @@ build its index a little differently each time.
 **Deletes and updates** are mixed in with searches. Every point is read back too,
 so a deleted point that is still there, or an update that got lost, is reported.
 
+**Pages** are how you read every matching point without a search, some at a time.
+Each point has to appear exactly once and in order, and the count has to be right.
+Then points are deleted, edited and replaced between pages, and the ones that were
+left alone still have to appear exactly once.
+
 **Half-size numbers** (16-bit floats) are searched the same way as exact search. The
 right answer is worked out from the rounded numbers, since those are what is stored.
 Huge and tiny vectors are left out, because 16 bits can't hold them.
@@ -79,6 +84,7 @@ database is `qdrant` if you leave it out.
 | `batch.py` | many exact searches sent in one go | how many seeds, 20 by default |
 | `half.py` | exact search on vectors stored as 16-bit floats | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
+| `pages.py` | every matching point, read page by page | how many seeds, 20 by default |
 | `approx.py` | approximate search, for each kind of compression | how many seeds, 10 by default |
 | `shrink.py` | cuts a mismatch from `sweep.py` down to its smallest form | seed |
 
