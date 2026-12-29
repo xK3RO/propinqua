@@ -37,6 +37,7 @@ jobs:
       - run: python batch.py 20 pgvector
       - run: python half.py 20 qdrant
       - run: python half.py 20 pgvector
+      - run: python whole.py 20 qdrant
       - run: python sparse.py 20 qdrant
       - run: python sparse.py 20 pgvector
       - run: python churn.py 20 qdrant

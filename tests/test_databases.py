@@ -8,6 +8,7 @@ import churn
 import ordered
 import pages
 import sparse
+import whole
 from databases import DATABASES
 
 KINDS = ["delete", "edit", "replace"]
@@ -82,3 +83,17 @@ def test_sorted_pages_notice_a_lost_tie():
 
     db.read_sorted = drop_ties
     assert ordered.check_seed(db, 1)
+
+
+def test_bytes_notice_one_wrong_number():
+    db = DATABASES["qdrant"]()
+    assert whole.check_seed(db, 0) == []
+    real_load = db.load
+
+    def load(vectors, *rest, **options):
+        vectors = vectors.copy()
+        vectors[0, 0] += 1 if vectors[0, 0] < whole.BIGGEST else -1
+        real_load(vectors, *rest, **options)
+
+    db.load = load
+    assert whole.check_seed(db, 0)

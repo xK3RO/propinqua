@@ -64,6 +64,9 @@ sorting to Postgres.
 right answer is worked out from the rounded numbers, since those are what is stored.
 Huge and tiny vectors are left out, because 16 bits can't hold them.
 
+**Whole numbers** from 0 to 255 fit in one byte each, and are searched the same way as
+exact search. This is only for Qdrant, since pgvector has no such type.
+
 **Sparse vectors** have up to 3,000 numbers, but only the ones that aren't zero are
 stored. Qdrant has only the dot product for these, and leaves out points that have
 no filled place in common with the query. pgvector does all four distances.
@@ -92,6 +95,7 @@ database is `qdrant` if you leave it out.
 | `sweep.py` | exact search | how many seeds, 100 by default |
 | `batch.py` | many exact searches sent in one go | how many seeds, 20 by default |
 | `half.py` | exact search on vectors stored as 16-bit floats | how many seeds, 20 by default |
+| `whole.py` | exact search on vectors stored as bytes (Qdrant only) | how many seeds, 20 by default |
 | `sparse.py` | exact search on vectors that are mostly zeros | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `pages.py` | every matching point, read page by page | how many seeds, 20 by default |

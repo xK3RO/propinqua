@@ -27,6 +27,12 @@ DISTANCES = {
     "manhattan": models.Distance.MANHATTAN,
 }
 
+DATATYPES = {
+    "full": models.Datatype.FLOAT32,
+    "half": models.Datatype.FLOAT16,
+    "bytes": models.Datatype.UINT8,
+}
+
 # A sparse vector has to have a name. Its only distance is the dot product.
 SPARSE_NAME = "sparse"
 SPARSE = {"vectors_config": {}, "sparse_vectors_config": {SPARSE_NAME: models.SparseVectorParams()}}
@@ -84,6 +90,7 @@ def as_fields(payload):
 
 class QdrantDB:
     compressions = list(COMPRESSIONS)
+    storages = [*DATATYPES, "sparse"]
     sparse_distances = ["dot"]
     sparse_needs_overlap = True
     # distance: (report, the wrong formula Qdrant uses). See findings/ for details.
@@ -96,7 +103,10 @@ class QdrantDB:
         self.client = QdrantClient(url="http://localhost:6333", limits=limits)
 
     def load(self, vectors, fields, distance, storage="full"):
-        """half stores each number in 16 bits, and sparse stores only the ones that aren't 0."""
+        """half stores each number in 16 bits, and bytes in 8, as a whole number from 0 to 255.
+
+        sparse stores only the numbers that aren't 0.
+        """
         self._create(vectors.shape[1], distance, storage)
         self._insert(vectors, fields)
 
@@ -225,7 +235,7 @@ class QdrantDB:
         dense = models.VectorParams(
             size=dim,
             distance=DISTANCES[distance],
-            datatype=models.Datatype.FLOAT16 if storage == "half" else models.Datatype.FLOAT32,
+            datatype=DATATYPES.get(storage),
         )
         self.client.create_collection(
             collection_name=COLLECTION,

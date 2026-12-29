@@ -51,6 +51,7 @@ def as_columns(fields):
 
 class PgvectorDB:
     compressions = ["none"]
+    storages = ["full", "half", "sparse"]
     sparse_distances = list(DISTANCES)
     sparse_needs_overlap = False
     known_bugs = {}
