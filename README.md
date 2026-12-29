@@ -55,6 +55,11 @@ Each point has to appear exactly once and in order, and the count has to be righ
 Then points are deleted, edited and replaced between pages, and the ones that were
 left alone still have to appear exactly once.
 
+**Sorted pages** are read in the order of the price or the time instead of the id, from
+the lowest or the highest value on. Many points share a price, so one page often ends
+between two points with the same price. This is only for Qdrant, since pgvector leaves
+sorting to Postgres.
+
 **Half-size numbers** (16-bit floats) are searched the same way as exact search. The
 right answer is worked out from the rounded numbers, since those are what is stored.
 Huge and tiny vectors are left out, because 16 bits can't hold them.
@@ -90,6 +95,7 @@ database is `qdrant` if you leave it out.
 | `sparse.py` | exact search on vectors that are mostly zeros | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `pages.py` | every matching point, read page by page | how many seeds, 20 by default |
+| `ordered.py` | every matching point, sorted by price or time (Qdrant only) | how many seeds, 20 by default |
 | `approx.py` | approximate search, for each kind of compression | how many seeds, 10 by default |
 | `shrink.py` | cuts a mismatch from `sweep.py` down to its smallest form | seed |
 

@@ -5,6 +5,7 @@ import pytest
 import approx
 import batch
 import churn
+import ordered
 import pages
 import sparse
 from databases import DATABASES
@@ -67,3 +68,17 @@ def test_pages_notice_a_skipped_point(db, monkeypatch):
 
     monkeypatch.setattr(db, "read_page", skip_one)
     assert pages.check_seed(db, 1)
+
+
+def test_sorted_pages_notice_a_lost_tie():
+    db = DATABASES["qdrant"]()
+    assert ordered.check_seed(db, 1) == []
+    real_page = db.read_sorted
+
+    def drop_ties(where, field, descending, size, start=None, skip=()):
+        # like a database that starts the next page after the last value, not at it
+        page = real_page(where, field, descending, 1000, start, skip)
+        return [pair for pair in page if pair[1] != start][:size]
+
+    db.read_sorted = drop_ties
+    assert ordered.check_seed(db, 1)

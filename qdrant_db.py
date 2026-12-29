@@ -112,8 +112,7 @@ class QdrantDB:
             ),
             quantization_config=COMPRESSIONS[compression],
         )
-        for field, kind in FIELD_TYPES.items():
-            self.client.create_payload_index(COLLECTION, field, field_schema=kind, wait=True)
+        self.index_fields()
         self._insert(vectors, fields)
         self._wait_for_index(len(vectors))
 
@@ -189,6 +188,30 @@ class QdrantDB:
             with_payload=False,
         )
         return [point.id for point in points]
+
+    def read_sorted(self, where, field, descending, size, start=None, skip=()):
+        """Return up to size (id, value) pairs sorted by a field, from the value in start on.
+
+        Needs index_fields first. Points without a value are left out.
+        """
+        rules = [make_filter(where)] if where else []
+        done = [models.HasIdCondition(has_id=list(skip))] if skip else []
+        points, _ = self.client.scroll(
+            COLLECTION,
+            scroll_filter=models.Filter(must=rules, must_not=done),
+            limit=size,
+            order_by=models.OrderBy(
+                key=field,
+                direction=models.Direction.DESC if descending else models.Direction.ASC,
+                start_from=start,
+            ),
+            with_payload=True,
+        )
+        return [(point.id, as_fields(point.payload)[field]) for point in points]
+
+    def index_fields(self):
+        for field, kind in FIELD_TYPES.items():
+            self.client.create_payload_index(COLLECTION, field, field_schema=kind, wait=True)
 
     def count(self, where):
         return self.client.count(COLLECTION, count_filter=make_filter(where), exact=True).count
