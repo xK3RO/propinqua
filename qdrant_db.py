@@ -33,6 +33,9 @@ DATATYPES = {
     "bytes": models.Datatype.UINT8,
 }
 
+# For each vector in the search, add up the best score among the point's vectors.
+MAX_SIM = models.MultiVectorConfig(comparator=models.MultiVectorComparator.MAX_SIM)
+
 # A sparse vector has to have a name. Its only distance is the dot product.
 SPARSE_NAME = "sparse"
 SPARSE = {"vectors_config": {}, "sparse_vectors_config": {SPARSE_NAME: models.SparseVectorParams()}}
@@ -90,7 +93,7 @@ def as_fields(payload):
 
 class QdrantDB:
     compressions = [*COMPRESSIONS, "half"]
-    storages = [*DATATYPES, "sparse"]
+    storages = [*DATATYPES, "sparse", "multi"]
     sparse_distances = ["dot"]
     sparse_needs_overlap = True
     # distance: (report, the wrong formula Qdrant uses). See findings/ for details.
@@ -105,9 +108,9 @@ class QdrantDB:
     def load(self, vectors, fields, distance, storage="full"):
         """half stores each number in 16 bits, and bytes in 8, as a whole number from 0 to 255.
 
-        sparse stores only the numbers that aren't 0.
+        sparse stores only the numbers that aren't 0. multi takes several vectors for each point.
         """
-        self._create(vectors.shape[1], distance, storage)
+        self._create(vectors[0].shape[-1], distance, storage)
         self._insert(vectors, fields)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
@@ -237,6 +240,7 @@ class QdrantDB:
             size=dim,
             distance=DISTANCES[distance],
             datatype=DATATYPES.get(storage),
+            multivector_config=MAX_SIM if storage == "multi" else None,
         )
         self.client.create_collection(
             collection_name=COLLECTION,

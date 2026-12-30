@@ -10,7 +10,9 @@ difference. The same seed always makes the same search.
 ## What works today
 
 This is an early version. So far it has found one real bug, in Qdrant, which other
-people had already reported. See [findings](findings/0001-short-cosine.md).
+people had already reported: [wrong scores for short vectors](findings/0001-short-cosine.md).
+It also found [a case where a known shortcut in Qdrant changes the order of the
+results](findings/0002-multivector-order.md).
 
 | | Qdrant 1.21.0 | pgvector 1.0.0 |
 |---|---|---|
@@ -68,6 +70,10 @@ approximate search too.
 **Whole numbers** from 0 to 255 fit in one byte each, and are searched the same way as
 exact search. This is only for Qdrant, since pgvector has no such type.
 
+**Several vectors per point** are how some text models describe a document, with one
+vector for each word. A search has several vectors too. For each of those, the point's
+best score counts, and those are added up. This is only for Qdrant.
+
 **Sparse vectors** have up to 3,000 numbers, but only the ones that aren't zero are
 stored. Qdrant has only the dot product for these, and leaves out points that have
 no filled place in common with the query. pgvector does all four distances.
@@ -97,6 +103,7 @@ database is `qdrant` if you leave it out.
 | `batch.py` | many exact searches sent in one go | how many seeds, 20 by default |
 | `half.py` | exact search on vectors stored as 16-bit floats | how many seeds, 20 by default |
 | `whole.py` | exact search on vectors stored as bytes (Qdrant only) | how many seeds, 20 by default |
+| `multi.py` | exact search on points with several vectors each (Qdrant only) | how many seeds, 20 by default |
 | `sparse.py` | exact search on vectors that are mostly zeros | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `pages.py` | every matching point, read page by page | how many seeds, 20 by default |

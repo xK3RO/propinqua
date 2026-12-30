@@ -5,6 +5,7 @@ import pytest
 import approx
 import batch
 import churn
+import multi
 import ordered
 import pages
 import sparse
@@ -104,3 +105,11 @@ def test_bytes_notice_one_wrong_number():
 
     db.load = load
     assert whole.check_seed(db, 0)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_multi_notices_lost_changes(kind):
+    db = DATABASES["qdrant"]()
+    assert multi.check_seed(db, 0) == []
+    db.apply = lose(db, kind)
+    assert multi.check_seed(db, 0)
