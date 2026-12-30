@@ -50,7 +50,7 @@ def as_columns(fields):
 
 
 class PgvectorDB:
-    compressions = ["none"]
+    compressions = ["none", "half"]
     storages = ["full", "half", "sparse"]
     sparse_distances = list(DISTANCES)
     sparse_needs_overlap = False
@@ -81,9 +81,11 @@ class PgvectorDB:
             cursor.executemany("INSERT INTO items VALUES (%s, %s, %s, %s, %s, %s)", rows)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
-        self.load(vectors, fields, distance)
+        self.load(vectors, fields, distance, "half" if compression == "half" else "full")
+        # vector_ip_ops for a vector, halfvec_ip_ops for a halfvec
+        kind = self.index_type.replace("vector", self.vector_type)
         self.connection.execute(
-            f"CREATE INDEX items_hnsw ON items USING hnsw (embedding {self.index_type}) "
+            f"CREATE INDEX items_hnsw ON items USING hnsw (embedding {kind}) "
             "WITH (m = 8, ef_construction = 32)"
         )
         self._check_plans(vectors[0])

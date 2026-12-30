@@ -53,6 +53,13 @@ def test_approx_notices_lost_changes(db, monkeypatch, kind):
     assert approx.check_seed(db, 0)[0]
 
 
+@pytest.mark.parametrize("kind", KINDS)
+def test_half_size_approx_notices_lost_changes(db, monkeypatch, kind):
+    assert approx.check_seed(db, 0, "half")[0] == []
+    monkeypatch.setattr(db, "apply", lose(db, kind))
+    assert approx.check_seed(db, 0, "half")[0]
+
+
 def test_sparse_notices_lost_changes(db, monkeypatch):
     assert sparse.check_seed(db, 0) == []
     monkeypatch.setattr(db, "apply", lose(db, "replace"))

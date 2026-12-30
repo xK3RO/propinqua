@@ -89,7 +89,7 @@ def as_fields(payload):
 
 
 class QdrantDB:
-    compressions = list(COMPRESSIONS)
+    compressions = [*COMPRESSIONS, "half"]
     storages = [*DATATYPES, "sparse"]
     sparse_distances = ["dot"]
     sparse_needs_overlap = True
@@ -115,12 +115,13 @@ class QdrantDB:
         self._create(
             vectors.shape[1],
             distance,
+            storage="half" if compression == "half" else "full",
             # low thresholds (in kB), since small collections are normally not indexed
             hnsw_config=models.HnswConfigDiff(m=8, ef_construct=32, full_scan_threshold=10),
             optimizers_config=models.OptimizersConfigDiff(
                 indexing_threshold=1, default_segment_number=1
             ),
-            quantization_config=COMPRESSIONS[compression],
+            quantization_config=COMPRESSIONS.get(compression),
         )
         self.index_fields()
         self._insert(vectors, fields)

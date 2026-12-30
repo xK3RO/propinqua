@@ -62,7 +62,8 @@ sorting to Postgres.
 
 **Half-size numbers** (16-bit floats) are searched the same way as exact search. The
 right answer is worked out from the rounded numbers, since those are what is stored.
-Huge and tiny vectors are left out, because 16 bits can't hold them.
+Huge and tiny vectors are left out, because 16 bits can't hold them. They are checked in
+approximate search too.
 
 **Whole numbers** from 0 to 255 fit in one byte each, and are searched the same way as
 exact search. This is only for Qdrant, since pgvector has no such type.
@@ -100,7 +101,7 @@ database is `qdrant` if you leave it out.
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `pages.py` | every matching point, read page by page | how many seeds, 20 by default |
 | `ordered.py` | every matching point, sorted by price or time (Qdrant only) | how many seeds, 20 by default |
-| `approx.py` | approximate search, for each kind of compression | how many seeds, 10 by default |
+| `approx.py` | approximate search, for each kind of compression and for 16-bit floats | how many seeds, 10 by default |
 | `shrink.py` | cuts a mismatch from `sweep.py` down to its smallest form | seed |
 
 Run one script at a time for each database, because they share one table.
