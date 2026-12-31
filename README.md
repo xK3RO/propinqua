@@ -78,6 +78,11 @@ best score counts, and those are added up. This is only for Qdrant.
 stored. Qdrant has only the dot product for these, and leaves out points that have
 no filled place in common with the query. pgvector does all four distances.
 
+**Vectors of bits** hold only zeros and ones, and are often a smaller copy of a bigger
+vector. The distance is the number of bits that differ (Hamming), or the share of set
+bits that the two don't have in common (Jaccard). Exact and approximate search are both
+checked, before and after changes. This is only for pgvector.
+
 Not tested yet: filters on words in a text, and the estimated scores Qdrant
 gives when it searches compressed vectors without rescoring.
 
@@ -105,6 +110,7 @@ database is `qdrant` if you leave it out.
 | `whole.py` | exact search on vectors stored as bytes (Qdrant only) | how many seeds, 20 by default |
 | `multi.py` | exact search on points with several vectors each (Qdrant only) | how many seeds, 20 by default |
 | `sparse.py` | exact search on vectors that are mostly zeros | how many seeds, 20 by default |
+| `bits.py` | exact and approximate search on vectors of bits (pgvector only) | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `pages.py` | every matching point, read page by page | how many seeds, 20 by default |
 | `ordered.py` | every matching point, sorted by price or time (Qdrant only) | how many seeds, 20 by default |

@@ -46,8 +46,22 @@ def manhattan(vectors, query):
     return -distances, distances * ROUNDING
 
 
+def hamming(vectors, query):
+    """How many bits differ."""
+    return -np.abs(vectors - query).sum(axis=1), np.zeros(len(vectors))
+
+
+def jaccard(vectors, query):
+    """The share of bits set in either one that isn't set in both. 1 if nothing is shared."""
+    both = np.minimum(vectors, query).sum(axis=1)
+    either = np.maximum(vectors, query).sum(axis=1)
+    return both / np.maximum(either, 1) - 1, np.full(len(vectors), ROUNDING)
+
+
 # Each returns (scores, slacks). A higher score is always better, so distances are negative.
 DISTANCES = {"dot": dot, "cosine": cosine, "euclid": euclid, "manhattan": manhattan}
+# Only for vectors of zeros and ones
+BIT_DISTANCES = {"hamming": hamming, "jaccard": jaccard}
 # Wrong formulas that explain reported bugs. No case asks for these.
 BUGGY = {"short_cosine": short_cosine}
 
@@ -77,7 +91,7 @@ def matches(fields, where):
 def brute_force(vectors, fields, query, where, distance):
     """Return every matching point as an Answer, best first."""
     # 64-bit floats, so this side is more accurate than the database
-    scores, slacks = (DISTANCES | BUGGY)[distance](vectors.astype(float), query.astype(float))
+    scores, slacks = (DISTANCES | BIT_DISTANCES | BUGGY)[distance](vectors.astype(float), query.astype(float))
     answers = [
         Answer(i, float(scores[i]), float(slacks[i]))
         for i in range(len(vectors))

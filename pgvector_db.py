@@ -12,7 +12,11 @@ DISTANCES = {
     "euclid": ("<->", "vector_l2_ops", lambda d: -d),
     "manhattan": ("<+>", "vector_l1_ops", lambda d: -d),
 }
-VECTOR_TYPES = {"full": "vector", "half": "halfvec", "sparse": "sparsevec"}
+BIT_DISTANCES = {
+    "hamming": ("<~>", "bit_hamming_ops", lambda d: -d),
+    "jaccard": ("<%%>", "bit_jaccard_ops", lambda d: -d),  # psycopg turns %% into %
+}
+VECTOR_TYPES = {"full": "vector", "half": "halfvec", "sparse": "sparsevec", "bits": "bit"}
 SIGNS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
 
@@ -45,13 +49,20 @@ def as_sparse_text(vector):
     return f"{{{filled}}}/{len(vector)}"
 
 
+def as_bit_text(vector):
+    return "".join("1" if number else "0" for number in vector)
+
+
+TEXT_FORMS = {"sparse": as_sparse_text, "bits": as_bit_text}
+
+
 def as_columns(fields):
     return fields["color"], fields["price"], fields["tags"], fields["added"]
 
 
 class PgvectorDB:
     compressions = ["none", "half"]
-    storages = ["full", "half", "sparse"]
+    storages = ["full", "half", "sparse", "bits"]
     sparse_distances = list(DISTANCES)
     sparse_needs_overlap = False
     known_bugs = {}
@@ -63,15 +74,19 @@ class PgvectorDB:
         self.connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
     def load(self, vectors, fields, distance, storage="full"):
-        """half stores each number in 16 bits, and sparse stores only the ones that aren't 0."""
+        """half stores each number in 16 bits, and sparse stores only the ones that aren't 0.
+
+        bits stores a bit for each number, so they all have to be 0 or 1.
+        """
         self.vector_type = VECTOR_TYPES[storage]
-        self.as_text = as_sparse_text if storage == "sparse" else as_text
-        self.operator, self.index_type, self.to_score = DISTANCES[distance]
+        self.column_type = f"{self.vector_type}({vectors.shape[1]})"
+        self.as_text = TEXT_FORMS.get(storage, as_text)
+        self.operator, self.index_type, self.to_score = (DISTANCES | BIT_DISTANCES)[distance]
         run = self.connection.execute
         run("DROP TABLE IF EXISTS items")
         run(
             "CREATE TABLE items (id int PRIMARY KEY, color text, price int, tags text[], "
-            f"added timestamptz, embedding {self.vector_type}({vectors.shape[1]}))"
+            f"added timestamptz, embedding {self.column_type})"
         )
         rows = [
             (i, *as_columns(fields[i]), self.as_text(vectors[i]))
@@ -81,7 +96,7 @@ class PgvectorDB:
             cursor.executemany("INSERT INTO items VALUES (%s, %s, %s, %s, %s, %s)", rows)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
-        self.load(vectors, fields, distance, "half" if compression == "half" else "full")
+        self.load(vectors, fields, distance, "full" if compression == "none" else compression)
         # vector_ip_ops for a vector, halfvec_ip_ops for a halfvec
         kind = self.index_type.replace("vector", self.vector_type)
         self.connection.execute(
@@ -150,7 +165,7 @@ class PgvectorDB:
         values = [self.as_text(query)]
         rule = "WHERE " + make_filter(where, values) if where else ""
         sql = (
-            f"SELECT id, embedding {self.operator} %s::{self.vector_type} AS distance FROM items "
+            f"SELECT id, embedding {self.operator} %s::{self.column_type} AS distance FROM items "
             f"{rule} ORDER BY distance LIMIT %s OFFSET %s"
         )
         return sql, [*values, limit, offset]
