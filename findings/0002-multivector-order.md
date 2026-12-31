@@ -3,9 +3,9 @@
 **Database:** Qdrant 1.21.0, checked December 29, 2026
 **Status:** the score is a known difference that Qdrant decided not to change, see
 [qdrant#6294](https://github.com/qdrant/qdrant/issues/6294). The reason given is that
-the ranking stays right. The example below shows that it doesn't. A search of Qdrant's
-issues on December 29, 2026 found nobody who had pointed that out, but one could have
-been missed.
+the ranking stays right. The example below shows that it doesn't. Reported as
+[qdrant#12465](https://github.com/qdrant/qdrant/issues/12465), not confirmed by Qdrant's
+developers yet.
 
 ## What goes wrong
 
