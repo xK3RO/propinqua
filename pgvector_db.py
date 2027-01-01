@@ -17,6 +17,8 @@ BIT_DISTANCES = {
     "jaccard": ("<%%>", "bit_jaccard_ops", lambda d: -d),  # psycopg turns %% into %
 }
 VECTOR_TYPES = {"full": "vector", "half": "halfvec", "sparse": "sparsevec", "bits": "bit"}
+# With a binary index, this many times more results are looked up and then sorted again.
+EXTRA = 4
 SIGNS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
 
@@ -61,7 +63,7 @@ def as_columns(fields):
 
 
 class PgvectorDB:
-    compressions = ["none", "half"]
+    compressions = ["none", "half", "binary"]
     storages = ["full", "half", "sparse", "bits"]
     sparse_distances = list(DISTANCES)
     sparse_needs_overlap = False
@@ -78,6 +80,7 @@ class PgvectorDB:
 
         bits stores a bit for each number, so they all have to be 0 or 1.
         """
+        self.bits = None
         self.vector_type = VECTOR_TYPES[storage]
         self.column_type = f"{self.vector_type}({vectors.shape[1]})"
         self.as_text = TEXT_FORMS.get(storage, as_text)
@@ -96,11 +99,15 @@ class PgvectorDB:
             cursor.executemany("INSERT INTO items VALUES (%s, %s, %s, %s, %s, %s)", rows)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
-        self.load(vectors, fields, distance, "full" if compression == "none" else compression)
+        """half stores half-size numbers. binary stores whole vectors, but indexes only a
+        bit for each number, which says if it is above zero."""
+        self.load(vectors, fields, distance, "full" if compression in ("none", "binary") else compression)
+        self.bits = f"binary_quantize(embedding)::bit({vectors.shape[1]})" if compression == "binary" else None
         # vector_ip_ops for a vector, halfvec_ip_ops for a halfvec
         kind = self.index_type.replace("vector", self.vector_type)
+        indexed = f"({self.bits}) bit_hamming_ops" if self.bits else f"embedding {kind}"
         self.connection.execute(
-            f"CREATE INDEX items_hnsw ON items USING hnsw (embedding {kind}) "
+            f"CREATE INDEX items_hnsw ON items USING hnsw ({indexed}) "
             "WITH (m = 8, ef_construction = 32)"
         )
         self._check_plans(vectors[0])
@@ -108,7 +115,7 @@ class PgvectorDB:
     def search(self, query, where, limit, offset=0, exact=True, ef=None):
         """Return (id, score) pairs, best first. A higher score is always better."""
         self._choose_plan(exact, ef)
-        rows = self.connection.execute(*self._search_sql(query, where, limit, offset)).fetchall()
+        rows = self.connection.execute(*self._search_sql(query, where, limit, offset, exact)).fetchall()
         return [(row[0], self.to_score(row[1])) for row in rows]
 
     def search_batch(self, searches):
@@ -161,14 +168,28 @@ class PgvectorDB:
         rule = "WHERE " + make_filter(where, values) if where else ""
         return self.connection.execute(f"SELECT count(*) FROM items {rule}", values).fetchone()[0]
 
-    def _search_sql(self, query, where, limit, offset=0):
-        values = [self.as_text(query)]
+    def _search_sql(self, query, where, limit, offset=0, exact=True):
+        text = self.as_text(query)
+        values, source = [text], "items"
+        if self.bits and not exact:
+            source, close = self._close_by_bits(text, where, (limit + offset) * EXTRA)
+            values, where = values + close, None
         rule = "WHERE " + make_filter(where, values) if where else ""
         sql = (
-            f"SELECT id, embedding {self.operator} %s::{self.column_type} AS distance FROM items "
+            f"SELECT id, embedding {self.operator} %s::{self.column_type} AS distance FROM {source} "
             f"{rule} ORDER BY distance LIMIT %s OFFSET %s"
         )
         return sql, [*values, limit, offset]
+
+    def _close_by_bits(self, text, where, count):
+        """The matching rows whose bits are closest. The real distance still has to sort them."""
+        values = []
+        rule = "WHERE " + make_filter(where, values) if where else ""
+        sql = (
+            f"(SELECT * FROM items {rule} ORDER BY {self.bits} <~> "
+            f"binary_quantize(%s::{self.column_type}) LIMIT %s) AS close"
+        )
+        return sql, [*values, text, count]
 
     def _choose_plan(self, exact, ef):
         """Exact search must not use the index, and approximate search must."""
@@ -181,8 +202,8 @@ class PgvectorDB:
 
     def _check_plans(self, query):
         """Ask Postgres which plan it picks, in case the settings stop working."""
-        sql, values = self._search_sql(query, None, 10)
         for exact in (True, False):
+            sql, values = self._search_sql(query, None, 10, exact=exact)
             self._choose_plan(exact, None)
             plan = str(self.connection.execute("EXPLAIN " + sql, values).fetchall())
             if ("items_hnsw" in plan) == exact:

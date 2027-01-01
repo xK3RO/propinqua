@@ -20,7 +20,7 @@ results](findings/0002-multivector-order.md).
 | Many exact searches in one batch | yes | yes |
 | Approximate (HNSW) search | yes | yes |
 | Deletes and updates | yes | yes |
-| Compressed vectors | scalar, binary, product, turbo | not yet |
+| Compressed vectors | scalar, binary, product, turbo | binary |
 
 Each seed picks a mix of:
 
@@ -48,6 +48,10 @@ not reported as a bug. Everything else on that list still has to hold, and there
 can't be more results than asked for. The share of best results it found (recall)
 is printed for information. It can change between runs, because a database can
 build its index a little differently each time.
+
+With compressed vectors, both databases find more results than they need and then sort those
+again by their real distance. In pgvector that takes an index on one bit per number and a
+search around a search, [as its guide shows](https://github.com/pgvector/pgvector#binary-quantization).
 
 **Deletes and updates** are mixed in with searches. Every point is read back too,
 so a deleted point that is still there, or an update that got lost, is reported.
