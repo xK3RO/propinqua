@@ -5,7 +5,7 @@ import numpy as np
 from brute_force import BUGGY, DISTANCES, Answer, matches
 from cases import FILTERS, LIMITS, OFFSETS, make_case, pick
 from changes import apply_locally, make_changes
-from compare import find_problems
+from compare import broken_rules, find_problems
 from data import make_data, reshape
 from databases import read_command, report
 
@@ -54,18 +54,29 @@ def check_searches(db, rng, points, fields, case, formula):
         query = rows[: rng.integers(1, MOST + 1)]
         where, limit, offset = pick(rng, FILTERS), pick(rng, LIMITS), pick(rng, OFFSETS)
         truth = right_answer(points, fields, query, where, formula or case.distance)
-        actual = db.search(query, where, limit, offset)
-        for problem in find_problems(actual, truth, limit, offset):
+        found = find_problems(db.search(query, where, limit, offset), truth, limit, offset)
+        # an approximate search may miss some of the best, but the rest still has to hold
+        found += broken_rules(db.search(query, where, limit, exact=False), truth, limit)
+        for problem in found:
             problems.append(f"{len(query)} vectors, {where}, limit {limit}, offset {offset}: {problem}")
     return problems
 
 
 def check_seed(db, seed, formula=None):
-    """Search points that have several vectors each, change 100 of them and search again."""
+    """Search points that have several vectors each, without and with an index."""
+    return [
+        problem
+        for load in (db.load, db.load_indexed)
+        for problem in check_loaded(db, seed, load, formula)
+    ]
+
+
+def check_loaded(db, seed, load, formula):
+    """Load the points, search them, change 100 of them and search again."""
     case = make_case(seed)
     rng = np.random.default_rng([seed, 11])
     points, fields = make_points(seed, case)
-    db.load(points, fields, case.distance, storage="multi")
+    load(points, fields, case.distance, "multi")
     problems = check_searches(db, rng, points, fields, case, formula)
     for change in make_multi_changes(seed, points, fields):
         apply_locally(change, points, fields)

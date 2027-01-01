@@ -72,11 +72,13 @@ Huge and tiny vectors are left out, because 16 bits can't hold them. They are ch
 approximate search too.
 
 **Whole numbers** from 0 to 255 fit in one byte each, and are searched the same way as
-exact search. This is only for Qdrant, since pgvector has no such type.
+exact search, without and with an index. Approximate search is checked too. This is only for
+Qdrant, since pgvector has no such type.
 
 **Several vectors per point** are how some text models describe a document, with one
 vector for each word. A search has several vectors too. For each of those, the point's
-best score counts, and those are added up. This is only for Qdrant.
+best score counts, and those are added up. They are searched without and with an index too.
+This is only for Qdrant.
 
 **Sparse vectors** have up to 3,000 numbers, but only the ones that aren't zero are
 stored. Qdrant has only the dot product for these, and leaves out points that have

@@ -114,11 +114,14 @@ class QdrantDB:
         self._insert(vectors, fields)
 
     def load_indexed(self, vectors, fields, distance, compression="none"):
-        """Load the data with settings that force Qdrant to build its HNSW index."""
+        """Load the data with settings that force Qdrant to build its HNSW index.
+
+        compression can also be a way to store the vectors, such as bytes. See load.
+        """
         self._create(
-            vectors.shape[1],
+            vectors[0].shape[-1],
             distance,
-            storage="half" if compression == "half" else "full",
+            storage="full" if compression in COMPRESSIONS else compression,
             # low thresholds (in kB), since small collections are normally not indexed
             hnsw_config=models.HnswConfigDiff(m=8, ef_construct=32, full_scan_threshold=10),
             optimizers_config=models.OptimizersConfigDiff(

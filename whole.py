@@ -5,7 +5,7 @@ import numpy as np
 from batch import make_searches
 from brute_force import brute_force
 from cases import make_case
-from compare import find_problems
+from compare import broken_rules, find_problems
 from data import make_data, never_zero
 from databases import read_command, report
 
@@ -21,18 +21,26 @@ def as_bytes(rows, shape, scale):
 
 
 def check_seed(db, seed, formula=None):
-    """Store each number as one byte, and check 30 exact searches."""
+    """Store each number as one byte, and check 30 searches without and with an index."""
     case = make_case(seed)
     vectors, fields, _ = make_data(seed, case.shape, dim=case.dim)
     scale = np.abs(vectors).max()
     vectors = as_bytes(vectors, case.shape, scale)
     db.load(vectors, fields, case.distance, storage="bytes")
+    problems = check_searches(db, seed, case, vectors, fields, scale, formula)
+    db.load_indexed(vectors, fields, case.distance, "bytes")
+    return problems + check_searches(db, seed, case, vectors, fields, scale, formula)
+
+
+def check_searches(db, seed, case, vectors, fields, scale, formula):
     problems = []
     for query, where, limit, offset in make_searches(seed, case.shape, case.dim):
         query = as_bytes(query, case.shape, scale)[0]
         truth = brute_force(vectors, fields, query, where, formula or case.distance)
-        actual = db.search(query, where, limit, offset)
-        for problem in find_problems(actual, truth, limit, offset):
+        found = find_problems(db.search(query, where, limit, offset), truth, limit, offset)
+        # an approximate search may miss some of the best, but the rest still has to hold
+        found += broken_rules(db.search(query, where, limit, exact=False), truth, limit)
+        for problem in found:
             problems.append(f"{where}, limit {limit}, offset {offset}: {problem}")
     return problems
 
