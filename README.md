@@ -53,6 +53,10 @@ With compressed vectors, both databases find more results than they need and the
 again by their real distance. In pgvector that takes an index on one bit per number and a
 search around a search, [as its guide shows](https://github.com/pgvector/pgvector#binary-quantization).
 
+**A limit on the score** leaves out results that are too far away, even if there are fewer
+than asked for. It is checked with exact and approximate search. The limit always falls in
+a gap between two scores, since a result exactly on it could go either way after rounding.
+
 **Deletes and updates** are mixed in with searches. Every point is read back too,
 so a deleted point that is still there, or an update that got lost, is reported.
 
@@ -117,6 +121,7 @@ database is `qdrant` if you leave it out.
 | `multi.py` | exact search on points with several vectors each (Qdrant only) | how many seeds, 20 by default |
 | `sparse.py` | exact search on vectors that are mostly zeros | how many seeds, 20 by default |
 | `bits.py` | exact and approximate search on vectors of bits (pgvector only) | how many seeds, 20 by default |
+| `within.py` | exact and approximate search for results with a good enough score | how many seeds, 20 by default |
 | `churn.py` | exact search after deletes and updates | how many seeds, 20 by default |
 | `pages.py` | every matching point, read page by page | how many seeds, 20 by default |
 | `ordered.py` | every matching point, sorted by price or time (Qdrant only) | how many seeds, 20 by default |

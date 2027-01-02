@@ -133,8 +133,11 @@ class QdrantDB:
         self._insert(vectors, fields)
         self._wait_for_index(len(vectors))
 
-    def search(self, query, where, limit, offset=0, exact=True, ef=None):
-        """Return (id, score) pairs, best first. A higher score is always better."""
+    def search(self, query, where, limit, offset=0, exact=True, ef=None, worst=None):
+        """Return (id, score) pairs, best first. A higher score is always better.
+
+        worst leaves out everything with a lower score.
+        """
         request = self._request(query, where, limit, offset, exact, ef)
         result = self.client.query_points(
             COLLECTION,
@@ -144,6 +147,7 @@ class QdrantDB:
             search_params=request.params,
             limit=limit,
             offset=offset,
+            score_threshold=None if worst is None else self._sign() * worst,
         )
         return self._read(result)
 
@@ -170,9 +174,12 @@ class QdrantDB:
     def _stored(self, vector):
         return {SPARSE_NAME: as_sparse(vector)} if self.sparse else vector.tolist()
 
+    def _sign(self):
+        """Qdrant's score for these two is the distance, where lower is better."""
+        return -1 if self.distance in ("euclid", "manhattan") else 1
+
     def _read(self, result):
-        sign = -1 if self.distance in ("euclid", "manhattan") else 1
-        return [(point.id, sign * point.score) for point in result.points]
+        return [(point.id, self._sign() * point.score) for point in result.points]
 
     def apply(self, change):
         kind, point_id, fields, vector = change

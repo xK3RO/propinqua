@@ -10,6 +10,7 @@ import ordered
 import pages
 import sparse
 import whole
+import within
 from databases import DATABASES
 
 KINDS = ["delete", "edit", "replace"]
@@ -33,6 +34,13 @@ def lose(db, kind):
 def test_nothing_lost(db):
     assert churn.check_seed(db, 0) == []
     assert approx.check_seed(db, 0)[0] == []
+
+
+def test_within_notices_an_ignored_limit(db, monkeypatch):
+    assert within.check_seed(db, 0) == []
+    real_search = db.search
+    monkeypatch.setattr(db, "search", lambda *args, worst, **options: real_search(*args, **options))
+    assert within.check_seed(db, 0)
 
 
 def test_batch_notices_swapped_answers(db, monkeypatch):

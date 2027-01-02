@@ -112,10 +112,14 @@ class PgvectorDB:
         )
         self._check_plans(vectors[0])
 
-    def search(self, query, where, limit, offset=0, exact=True, ef=None):
-        """Return (id, score) pairs, best first. A higher score is always better."""
+    def search(self, query, where, limit, offset=0, exact=True, ef=None, worst=None):
+        """Return (id, score) pairs, best first. A higher score is always better.
+
+        worst leaves out everything with a lower score.
+        """
         self._choose_plan(exact, ef)
-        rows = self.connection.execute(*self._search_sql(query, where, limit, offset, exact)).fetchall()
+        sql, values = self._search_sql(query, where, limit, offset, exact, worst)
+        rows = self.connection.execute(sql, values).fetchall()
         return [(row[0], self.to_score(row[1])) for row in rows]
 
     def search_batch(self, searches):
@@ -168,13 +172,18 @@ class PgvectorDB:
         rule = "WHERE " + make_filter(where, values) if where else ""
         return self.connection.execute(f"SELECT count(*) FROM items {rule}", values).fetchone()[0]
 
-    def _search_sql(self, query, where, limit, offset=0, exact=True):
+    def _search_sql(self, query, where, limit, offset=0, exact=True, worst=None):
         text = self.as_text(query)
         values, source = [text], "items"
         if self.bits and not exact:
             source, close = self._close_by_bits(text, where, (limit + offset) * EXTRA)
             values, where = values + close, None
-        rule = "WHERE " + make_filter(where, values) if where else ""
+        rules = [make_filter(where, values)] if where else []
+        if worst is not None:
+            rules.append(f"embedding {self.operator} %s::{self.column_type} <= %s")
+            # the same step turns a distance into a score and back
+            values += [text, self.to_score(worst)]
+        rule = "WHERE " + " AND ".join(rules) if rules else ""
         sql = (
             f"SELECT id, embedding {self.operator} %s::{self.column_type} AS distance FROM {source} "
             f"{rule} ORDER BY distance LIMIT %s OFFSET %s"

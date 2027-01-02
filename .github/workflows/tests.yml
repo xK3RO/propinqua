@@ -42,6 +42,8 @@ jobs:
       - run: python sparse.py 20 qdrant
       - run: python sparse.py 20 pgvector
       - run: python bits.py 20 pgvector
+      - run: python within.py 20 qdrant
+      - run: python within.py 20 pgvector
       - run: python churn.py 20 qdrant
       - run: python churn.py 20 pgvector
       - run: python pages.py 20 qdrant
